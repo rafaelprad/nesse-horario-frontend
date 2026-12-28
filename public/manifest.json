@@ -1,0 +1,16 @@
+{
+  "short_name": "Nesse Horário",
+  "name": "Nesse Horário — Agenda Online e Controle de Pacotes",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0F766E",
+  "background_color": "#F8FAFC"
+}
