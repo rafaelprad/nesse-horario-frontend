@@ -50,7 +50,8 @@ import {
   PacoteItem,
   ProfissionalItem,
   ProprietarioConfig,
-  ServicoItem
+  ServicoItem,
+  StatusWhatsappInfo
 } from '../../services/AgendaService';
 import { OfflineSyncService } from '../../services/offlineSyncService';
 import {
@@ -89,6 +90,7 @@ export const DashboardProprietarioPage: React.FC = () => {
   const [aviso, setAviso] = useState<{ tipo: 'success' | 'error' | 'info'; texto: string } | null>(null);
 
   const [config, setConfig] = useState<ProprietarioConfig | null>(null);
+  const [statusWhatsapp, setStatusWhatsapp] = useState<StatusWhatsappInfo | null>(null);
   const [profissionais, setProfissionais] = useState<ProfissionalItem[]>([]);
   const [capacidadeProf, setCapacidadeProf] = useState<CapacidadeProfissionais | null>(null);
   const [filtroProfissionalId, setFiltroProfissionalId] = useState<string>('');
@@ -182,6 +184,9 @@ export const DashboardProprietarioPage: React.FC = () => {
       setListaEspera(dados.listaEspera || []);
       setResumo(dados.resumo);
       setOrigemDados(dados.origem);
+      if (dados.origem === 'online') {
+        AgendaService.obterStatusWhatsapp().then((st) => setStatusWhatsapp(st));
+      }
     } catch (err: any) {
       setAviso({ tipo: 'error', texto: err?.message || 'Erro ao carregar agenda.' });
     } finally {
@@ -219,7 +224,30 @@ export const DashboardProprietarioPage: React.FC = () => {
     ag: AgendamentoItem,
     tipo: 'lembrete' | 'confirmacao' | 'cancelamento' = 'lembrete'
   ) => {
-    // Funciona inclusive offline usando o gerador local!
+    const modoPreferido = config?.whatsappModoEnvio || 'manual';
+    const podeUsarOficial =
+      navigator.onLine &&
+      modoPreferido === 'oficial_meta' &&
+      Boolean(statusWhatsapp?.oficialConfiguradoNoServidor) &&
+      (statusWhatsapp?.restantesOficial ?? 0) > 0;
+
+    if (podeUsarOficial) {
+      try {
+        const res = await AgendaService.registrarWhatsappEnviado(ag.id, tipo, 'oficial_meta');
+        if (res.modoExecutado === 'oficial_meta') {
+          setAviso({
+            tipo: 'success',
+            texto: `✅ Mensagem enviada automaticamente pela API Oficial do WhatsApp (Meta)!`
+          });
+          await carregarDados();
+          return;
+        }
+      } catch {
+        // fallback seguro para manual (R$ 0)
+      }
+    }
+
+    // Modo Manual Grátis (R$ 0 — funciona inclusive offline!)
     const localLink = montarLinkWhatsappManual({
       nomeCliente: ag.cliente?.nome || 'Cliente',
       responsavelCliente: ag.cliente?.responsavel || null,
@@ -248,7 +276,7 @@ export const DashboardProprietarioPage: React.FC = () => {
 
     if (navigator.onLine) {
       try {
-        await AgendaService.registrarWhatsappEnviado(ag.id, tipo);
+        await AgendaService.registrarWhatsappEnviado(ag.id, tipo, 'manual');
         carregarDados();
       } catch {
         // não bloqueia envio manual
@@ -1373,6 +1401,93 @@ export const DashboardProprietarioPage: React.FC = () => {
                       Salvar Mini Página Sobre
                     </Button>
                   </Box>
+                </CardContent>
+              </Card>
+            </Grid>
+          )}
+
+          {config && (
+            <Grid item xs={12}>
+              <Card>
+                <CardContent>
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    justifyContent="space-between"
+                    alignItems={{ sm: 'center' }}
+                    mb={2}
+                    gap={1}
+                  >
+                    <Box>
+                      <Typography variant="h6">
+                        📲 Integração WhatsApp (Manual Grátis vs. API Oficial Meta)
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        O modo <strong>Manual (wa.me)</strong> é sempre gratuito, ilimitado e com 0% risco de bloqueio.
+                        Quando a API Oficial Meta (ex.: número BR DID) estiver ativa, planos elegíveis podem disparar direto pela API.
+                      </Typography>
+                    </Box>
+                    <Chip
+                      color={statusWhatsapp?.oficialConfiguradoNoServidor ? 'success' : 'default'}
+                      label={
+                        statusWhatsapp?.oficialConfiguradoNoServidor
+                          ? `API Oficial Meta: Ativa (${statusWhatsapp.restantesOficial}/${statusWhatsapp.cotaMensalOficial} restantes)`
+                          : 'API Oficial Meta: Pronta (aguardando credenciais)'
+                      }
+                    />
+                  </Stack>
+
+                  <Stack spacing={2}>
+                    <ToggleButtonGroup
+                      exclusive
+                      size="small"
+                      color="primary"
+                      value={config.whatsappModoEnvio || 'manual'}
+                      onChange={(_e, val) =>
+                        val && setConfig({ ...config, whatsappModoEnvio: val })
+                      }
+                    >
+                      <ToggleButton value="manual">
+                        ✅ Manual (wa.me — Grátis & Ilimitado)
+                      </ToggleButton>
+                      <ToggleButton value="oficial_meta">
+                        🚀 API Oficial Meta (Cloud API · com fallback manual)
+                      </ToggleButton>
+                    </ToggleButtonGroup>
+
+                    <TextField
+                      select
+                      size="small"
+                      label="Antecedência sugerida para lembrete (horas)"
+                      sx={{ maxWidth: 320 }}
+                      value={config.whatsappAntecedenciaLembreteHoras || 24}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          whatsappAntecedenciaLembreteHoras: Number(e.target.value)
+                        })
+                      }
+                    >
+                      <MenuItem value={2}>2 horas antes</MenuItem>
+                      <MenuItem value={12}>12 horas antes</MenuItem>
+                      <MenuItem value={24}>24 horas antes (recomendado)</MenuItem>
+                      <MenuItem value={48}>48 horas antes</MenuItem>
+                    </TextField>
+
+                    {config.whatsappModoEnvio === 'oficial_meta' &&
+                      !statusWhatsapp?.oficialConfiguradoNoServidor && (
+                        <Alert severity="info">
+                          A API Oficial Meta ainda não possui token/número configurado no servidor.
+                          Enquanto isso, todos os envios continuarão funcionando automaticamente pelo{' '}
+                          <strong>modo Manual gratuito (wa.me)</strong> sem nenhuma interrupção.
+                        </Alert>
+                      )}
+
+                    <Box>
+                      <Button variant="contained" onClick={handleSalvarConfig}>
+                        Salvar Preferência de WhatsApp
+                      </Button>
+                    </Box>
+                  </Stack>
                 </CardContent>
               </Card>
             </Grid>

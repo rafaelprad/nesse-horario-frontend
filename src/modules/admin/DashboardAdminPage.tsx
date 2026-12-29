@@ -17,6 +17,7 @@ interface AdminMetricas {
     stripeConfigurado: boolean;
     turnstileConfigurado: boolean;
     emailConfigurado: boolean;
+    whatsappOficialConfigurado?: boolean;
   };
   proprietariosRecentes: Array<{
     id: string;
@@ -106,6 +107,14 @@ export const DashboardAdminPage: React.FC = () => {
                 <Chip
                   color={dados.saudeServicos.emailConfigurado ? 'success' : 'warning'}
                   label={dados.saudeServicos.emailConfigurado ? 'E-mail: Ativo' : 'E-mail: Log Local'}
+                />
+                <Chip
+                  color={dados.saudeServicos.whatsappOficialConfigurado ? 'success' : 'default'}
+                  label={
+                    dados.saudeServicos.whatsappOficialConfigurado
+                      ? 'WhatsApp Oficial Meta: Ativo'
+                      : 'WhatsApp: Modo Manual (R$ 0)'
+                  }
                 />
               </Stack>
             </CardContent>

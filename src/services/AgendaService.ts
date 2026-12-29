@@ -22,6 +22,20 @@ export interface ProprietarioConfig {
   sobreSite?: string | null;
   linkReuniaoPadrao?: string | null;
   tipoComunicadorPadrao?: string | null;
+  whatsappModoEnvio?: 'manual' | 'oficial_meta';
+  whatsappEnvioAutomaticoLembrete?: boolean;
+  whatsappAntecedenciaLembreteHoras?: number;
+}
+
+export interface StatusWhatsappInfo {
+  oficialConfiguradoNoServidor: boolean;
+  modoAtual: 'manual' | 'oficial_meta';
+  envioAutomaticoAtivo: boolean;
+  antecedenciaLembreteHoras: number;
+  cotaMensalOficial: number;
+  usadosNoMesOficial: number;
+  restantesOficial: number;
+  templatePadrao: string;
 }
 
 export interface ServicoItem {
@@ -507,12 +521,29 @@ export class AgendaService {
 
   public static async registrarWhatsappEnviado(
     id: string,
-    tipo: 'confirmacao' | 'lembrete' | 'cancelamento' = 'lembrete'
-  ): Promise<{ whatsapp: { url: string; mensagem: string } }> {
-    return apiFetch<{ sucesso: boolean; whatsapp: { url: string; mensagem: string } }>(
-      `/api/agendamentos/${id}/whatsapp?tipo=${tipo}`,
-      { method: 'POST' }
-    );
+    tipo: 'confirmacao' | 'lembrete' | 'cancelamento' = 'lembrete',
+    canal?: 'manual' | 'oficial_meta'
+  ): Promise<{
+    modoExecutado?: 'manual' | 'oficial_meta';
+    metaMessageId?: string | null;
+    whatsapp: { url: string; mensagem: string };
+  }> {
+    const canalQuery = canal ? `&canal=${encodeURIComponent(canal)}` : '';
+    return apiFetch<{
+      sucesso: boolean;
+      modoExecutado?: 'manual' | 'oficial_meta';
+      metaMessageId?: string | null;
+      whatsapp: { url: string; mensagem: string };
+    }>(`/api/agendamentos/${id}/whatsapp?tipo=${tipo}${canalQuery}`, { method: 'POST' });
+  }
+
+  public static async obterStatusWhatsapp(): Promise<StatusWhatsappInfo | null> {
+    try {
+      const res = await apiFetch<{ sucesso: boolean; whatsapp: StatusWhatsappInfo }>('/api/whatsapp/status');
+      return res.whatsapp || null;
+    } catch {
+      return null;
+    }
   }
 
   public static async atualizarConfiguracao(payload: Partial<ProprietarioConfig>): Promise<ProprietarioConfig> {
