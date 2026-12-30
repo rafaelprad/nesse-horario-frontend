@@ -78,6 +78,40 @@ const DIAS_SEMANA_OPTS = [
   { valor: 6, label: 'Sáb' }
 ];
 
+const DURACOES_RAPIDAS_MIN = [15, 20, 30, 40, 45, 50, 60, 90, 120];
+const DURACOES_MINIMAS_CONFIG = [15, 20, 30, 45, 60];
+
+function formatarIsoLocal(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day}T${hh}:${mm}`;
+}
+
+function somarMinutosIsoLocal(isoLocal: string, minutos: number): string {
+  if (!isoLocal) return '';
+  const dt = new Date(isoLocal);
+  if (isNaN(dt.getTime())) return '';
+  return formatarIsoLocal(new Date(dt.getTime() + Math.max(5, minutos) * 60 * 1000));
+}
+
+function calcularDuracaoMinutos(inicioLocal: string, fimLocal: string): number | null {
+  if (!inicioLocal || !fimLocal) return null;
+  const ini = new Date(inicioLocal);
+  const fim = new Date(fimLocal);
+  if (isNaN(ini.getTime()) || isNaN(fim.getTime())) return null;
+  return Math.round((fim.getTime() - ini.getTime()) / 60000);
+}
+
+function formatarDuracaoMinutos(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`;
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  return m === 0 ? `${h}h` : `${h}h ${m}min`;
+}
+
 export const DashboardProprietarioPage: React.FC = () => {
   const navigate = useNavigate();
   const usuario = AutenticacaoService.getUsuario();
@@ -119,6 +153,7 @@ export const DashboardProprietarioPage: React.FC = () => {
   const [agIdPacote, setAgIdPacote] = useState('');
   const [agIdOrigem, setAgIdOrigem] = useState('');
   const [agDataHora, setAgDataHora] = useState('');
+  const [agDataHoraFim, setAgDataHoraFim] = useState('');
   const [agValor, setAgValor] = useState('');
   const [agCorHex, setAgCorHex] = useState('#0F766E');
   const [agObs, setAgObs] = useState('');
@@ -285,8 +320,49 @@ export const DashboardProprietarioPage: React.FC = () => {
     }
   };
 
+  const obterDuracaoPadraoMin = (idServicoAlvo?: string): number => {
+    const srv = servicos.find((s) => s.id === (idServicoAlvo ?? agIdServico));
+    return srv?.duracaoMin || config?.duracaoPadraoMin || 30;
+  };
+
+  const definirHorarioAgendamento = (inicioLocal: string, duracaoMinOpcional?: number) => {
+    setAgDataHora(inicioLocal);
+    const duracao = duracaoMinOpcional ?? obterDuracaoPadraoMin();
+    setAgDataHoraFim(somarMinutosIsoLocal(inicioLocal, duracao));
+  };
+
+  const abrirModalNovoAgendamento = (inicioLocalOpcional?: string) => {
+    if (inicioLocalOpcional) {
+      definirHorarioAgendamento(inicioLocalOpcional);
+    } else if (!agDataHora) {
+      const agora = new Date();
+      const passo = Math.min(30, Math.max(15, config?.duracaoPadraoMin || 30));
+      const proxMin = Math.ceil((agora.getMinutes() + 1) / passo) * passo;
+      agora.setMinutes(proxMin, 0, 0);
+      definirHorarioAgendamento(formatarIsoLocal(agora));
+    }
+    if (filtroProfissionalId) setAgIdProfissional(filtroProfissionalId);
+    setModalAgendamento(true);
+  };
+
+  const agDuracaoCalculadaMin = calcularDuracaoMinutos(agDataHora, agDataHoraFim);
+
   const handleCriarAgendamento = async () => {
     try {
+      const inicioDt = new Date(agDataHora);
+      const fimDt = agDataHoraFim ? new Date(agDataHoraFim) : null;
+      if (isNaN(inicioDt.getTime())) {
+        setAviso({ tipo: 'error', texto: 'Informe uma data e hora inicial válida.' });
+        return;
+      }
+      if (fimDt && (isNaN(fimDt.getTime()) || fimDt.getTime() <= inicioDt.getTime())) {
+        setAviso({ tipo: 'error', texto: 'A data e hora final deve ser maior que a data e hora inicial.' });
+        return;
+      }
+      const duracaoCalculada = fimDt
+        ? Math.max(5, Math.round((fimDt.getTime() - inicioDt.getTime()) / 60000))
+        : obterDuracaoPadraoMin();
+
       const res = await AgendaService.criarAgendamento(userId, {
         idCliente: agIdCliente || undefined,
         nomeCliente: !agIdCliente ? agNomeNovo : undefined,
@@ -300,7 +376,9 @@ export const DashboardProprietarioPage: React.FC = () => {
         linkReuniao: agFormato === 'online' ? (agLinkReuniao || config?.linkReuniaoPadrao || undefined) : undefined,
         idPacoteCliente: agModalidade === 'pacote' ? agIdPacote : undefined,
         idAgendamentoOrigem: agModalidade === 'retorno' && agIdOrigem ? agIdOrigem : undefined,
-        dataHoraInicio: new Date(agDataHora).toISOString(),
+        dataHoraInicio: inicioDt.toISOString(),
+        dataHoraFim: fimDt ? fimDt.toISOString() : undefined,
+        duracaoMin: duracaoCalculada,
         valorCobrado: agModalidade === 'individual' && agValor ? Number(agValor) : undefined,
         corHex: agCorHex,
         observacoes: agObs || undefined,
@@ -388,7 +466,7 @@ export const DashboardProprietarioPage: React.FC = () => {
     }
     const dataAlvo = item.dataDesejada || new Date().toISOString().slice(0, 10);
     const horaAlvo = item.horarioPreferenciaInicio || '14:00';
-    setAgDataHora(`${dataAlvo}T${horaAlvo}`);
+    definirHorarioAgendamento(`${dataAlvo}T${horaAlvo}`, obterDuracaoPadraoMin(item.idServico || ''));
     setAgObs(item.observacoes || 'Encaixe via Lista de Espera');
     setModalAgendamento(true);
   };
@@ -451,13 +529,14 @@ export const DashboardProprietarioPage: React.FC = () => {
 
   const handleAbrirRetornoDeAgendamento = (ag: AgendamentoItem) => {
     const dtOrigem = new Date(ag.dataHoraInicio);
+    const dtFimOrigem = new Date(ag.dataHoraFim);
+    const duracaoOrigemMin =
+      !isNaN(dtFimOrigem.getTime()) && dtFimOrigem.getTime() > dtOrigem.getTime()
+        ? Math.round((dtFimOrigem.getTime() - dtOrigem.getTime()) / 60000)
+        : obterDuracaoPadraoMin(ag.idServico || '');
     const dtSugerida = new Date(dtOrigem);
     dtSugerida.setDate(dtSugerida.getDate() + 15);
-    const y = dtSugerida.getFullYear();
-    const m = String(dtSugerida.getMonth() + 1).padStart(2, '0');
-    const d = String(dtSugerida.getDate()).padStart(2, '0');
-    const hh = String(dtSugerida.getHours()).padStart(2, '0');
-    const mm = String(dtSugerida.getMinutes()).padStart(2, '0');
+    const inicioSugerido = formatarIsoLocal(dtSugerida);
 
     setAgModalidade('retorno');
     setAgFormato(ag.formatoAtendimento || 'presencial');
@@ -467,7 +546,7 @@ export const DashboardProprietarioPage: React.FC = () => {
     setAgIdCliente(ag.idCliente || '');
     setAgIdServico(ag.idServico || '');
     setAgIdOrigem(ag.id);
-    setAgDataHora(`${y}-${m}-${d}T${hh}:${mm}`);
+    definirHorarioAgendamento(inicioSugerido, duracaoOrigemMin);
     setAgCorHex('#0284C7');
     setAgRepetirAtivo(false);
     setAgObs(`Retorno referente ao atendimento de ${dtOrigem.toLocaleDateString('pt-BR')}`);
@@ -640,7 +719,7 @@ export const DashboardProprietarioPage: React.FC = () => {
           <Button variant="outlined" startIcon={<AddIcon />} onClick={() => setModalPacote(true)}>
             Novo Pacote
           </Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setModalAgendamento(true)}>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => abrirModalNovoAgendamento()}>
             Novo Agendamento
           </Button>
         </Stack>
@@ -812,11 +891,8 @@ export const DashboardProprietarioPage: React.FC = () => {
             <AgendaCalendarioView
               agendamentos={agendamentosFiltrados}
               bloqueios={bloqueiosFiltrados}
-              onAbrirNovoAgendamento={(dt) => {
-                if (dt) setAgDataHora(dt);
-                if (filtroProfissionalId) setAgIdProfissional(filtroProfissionalId);
-                setModalAgendamento(true);
-              }}
+              duracaoMinimaPadrao={config?.duracaoPadraoMin || 30}
+              onAbrirNovoAgendamento={(dt) => abrirModalNovoAgendamento(dt)}
               onAbrirNovoBloqueio={(dataStr) => {
                 if (dataStr) setBloqData(dataStr);
                 setBloqIdProfissional(filtroProfissionalId || '');
@@ -835,7 +911,7 @@ export const DashboardProprietarioPage: React.FC = () => {
                 <Typography color="text.secondary" gutterBottom>
                   Nenhum agendamento registrado ainda.
                 </Typography>
-                <Button variant="contained" onClick={() => setModalAgendamento(true)}>
+                <Button variant="contained" onClick={() => abrirModalNovoAgendamento()}>
                   Criar Primeiro Agendamento
                 </Button>
               </CardContent>
@@ -922,7 +998,8 @@ export const DashboardProprietarioPage: React.FC = () => {
                               day: '2-digit',
                               month: '2-digit'
                             })}{' '}
-                            às {dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} ·{' '}
+                            · {dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} às{' '}
+                            {new Date(ag.dataHoraFim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} ·{' '}
                             {ag.servico?.nome || 'Atendimento'}
                             {ag.cliente?.responsavel ? ` · Resp.: ${ag.cliente.responsavel}` : ''}
                           </Typography>
@@ -1294,6 +1371,48 @@ export const DashboardProprietarioPage: React.FC = () => {
                         });
                       }}
                     />
+                    <Box sx={{ p: 1.5, borderRadius: 2, border: '1px solid #E2E8F0', bgcolor: '#F8FAFC' }}>
+                      <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                        ⏱️ Tempo mínimo de atendimento e intervalo
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.25 }}>
+                        Define o tempo padrão/mínimo das sessões e habilita horários fracionados (ex.: 09:00, 09:30, 10:00) no calendário e na agenda pública.
+                      </Typography>
+                      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
+                        {DURACOES_MINIMAS_CONFIG.map((min) => (
+                          <Chip
+                            key={min}
+                            size="small"
+                            label={`${min} min`}
+                            color={config.duracaoPadraoMin === min ? 'primary' : 'default'}
+                            variant={config.duracaoPadraoMin === min ? 'filled' : 'outlined'}
+                            onClick={() => setConfig({ ...config, duracaoPadraoMin: min })}
+                          />
+                        ))}
+                      </Stack>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                        <TextField
+                          label="Tempo mínimo / padrão (min)"
+                          type="number"
+                          fullWidth
+                          inputProps={{ min: 5, max: 480, step: 5 }}
+                          value={config.duracaoPadraoMin}
+                          onChange={(e) =>
+                            setConfig({ ...config, duracaoPadraoMin: Number(e.target.value) || 30 })
+                          }
+                        />
+                        <TextField
+                          label="Intervalo entre sessões (min)"
+                          type="number"
+                          fullWidth
+                          inputProps={{ min: 0, max: 120, step: 5 }}
+                          value={config.intervaloEntreSessoesMin}
+                          onChange={(e) =>
+                            setConfig({ ...config, intervaloEntreSessoesMin: Math.max(0, Number(e.target.value) || 0) })
+                          }
+                        />
+                      </Stack>
+                    </Box>
                     <TextField
                       label="Antecedência mínima para cliente desmarcar (horas)"
                       type="number"
@@ -1644,7 +1763,14 @@ export const DashboardProprietarioPage: React.FC = () => {
               label="Serviço"
               fullWidth
               value={agIdServico}
-              onChange={(e) => setAgIdServico(e.target.value)}
+              onChange={(e) => {
+                const novoIdSrv = e.target.value;
+                setAgIdServico(novoIdSrv);
+                const srv = servicos.find((s) => s.id === novoIdSrv);
+                if (srv && agDataHora) {
+                  setAgDataHoraFim(somarMinutosIsoLocal(agDataHora, srv.duracaoMin));
+                }
+              }}
             >
               {servicos.map((s) => (
                 <MenuItem key={s.id} value={s.id}>
@@ -1683,15 +1809,77 @@ export const DashboardProprietarioPage: React.FC = () => {
               />
             )}
 
-            <TextField
-              label="Data e Hora (1ª ocorrência)"
-              type="datetime-local"
-              InputLabelProps={{ shrink: true }}
-              required
-              fullWidth
-              value={agDataHora}
-              onChange={(e) => setAgDataHora(e.target.value)}
-            />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+              <TextField
+                label="Data e Hora Início"
+                type="datetime-local"
+                InputLabelProps={{ shrink: true }}
+                required
+                fullWidth
+                value={agDataHora}
+                onChange={(e) => {
+                  const novoInicio = e.target.value;
+                  const duracaoAtual =
+                    agDuracaoCalculadaMin && agDuracaoCalculadaMin > 0
+                      ? agDuracaoCalculadaMin
+                      : obterDuracaoPadraoMin();
+                  setAgDataHora(novoInicio);
+                  if (novoInicio) {
+                    setAgDataHoraFim(somarMinutosIsoLocal(novoInicio, duracaoAtual));
+                  }
+                }}
+              />
+              <TextField
+                label="Data e Hora Fim"
+                type="datetime-local"
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ min: agDataHora || undefined }}
+                required
+                fullWidth
+                value={agDataHoraFim}
+                error={Boolean(agDataHora && agDataHoraFim && (agDuracaoCalculadaMin ?? 0) <= 0)}
+                helperText={
+                  agDataHora && agDataHoraFim && (agDuracaoCalculadaMin ?? 0) <= 0
+                    ? 'A data/hora final deve ser maior que o início.'
+                    : undefined
+                }
+                onChange={(e) => setAgDataHoraFim(e.target.value)}
+              />
+            </Stack>
+
+            <Box sx={{ p: 1.25, borderRadius: 2, border: '1px solid #E2E8F0', bgcolor: '#F8FAFC' }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={0.5} sx={{ mb: 1 }}>
+                <Typography variant="caption" fontWeight={700} color="text.secondary">
+                  ⏱️ Ajuste rápido da duração (define o horário final):
+                </Typography>
+                {agDuracaoCalculadaMin !== null && agDuracaoCalculadaMin > 0 && (
+                  <Chip
+                    size="small"
+                    color="primary"
+                    variant="outlined"
+                    label={`Duração: ${formatarDuracaoMinutos(agDuracaoCalculadaMin)}`}
+                    sx={{ height: 22, fontWeight: 700 }}
+                  />
+                )}
+              </Stack>
+              <Stack direction="row" spacing={0.6} flexWrap="wrap" useFlexGap>
+                {DURACOES_RAPIDAS_MIN.map((min) => (
+                  <Chip
+                    key={min}
+                    size="small"
+                    label={formatarDuracaoMinutos(min)}
+                    color={agDuracaoCalculadaMin === min ? 'primary' : 'default'}
+                    variant={agDuracaoCalculadaMin === min ? 'filled' : 'outlined'}
+                    disabled={!agDataHora}
+                    onClick={() => {
+                      if (agDataHora) {
+                        setAgDataHoraFim(somarMinutosIsoLocal(agDataHora, min));
+                      }
+                    }}
+                  />
+                ))}
+              </Stack>
+            </Box>
 
             <Box sx={{ p: 1.5, borderRadius: 2, border: '1px solid #E2E8F0', bgcolor: '#F8FAFC' }}>
               <FormControlLabel
@@ -1827,7 +2015,11 @@ export const DashboardProprietarioPage: React.FC = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setModalAgendamento(false)}>Fechar</Button>
-          <Button variant="contained" onClick={handleCriarAgendamento} disabled={!agDataHora}>
+          <Button
+            variant="contained"
+            onClick={handleCriarAgendamento}
+            disabled={!agDataHora || !agDataHoraFim || agDuracaoCalculadaMin === null || agDuracaoCalculadaMin <= 0}
+          >
             Confirmar Agendamento
           </Button>
         </DialogActions>

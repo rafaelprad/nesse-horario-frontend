@@ -68,12 +68,12 @@ const DIAS_SEMANA_COMPLETO = [
   'Sexta-feira',
   'Sábado'
 ];
-const HORAS_GRADE = Array.from({ length: 15 }, (_, i) => i + 7); // 07:00 às 21:00
+const PASSOS_GRADE_MIN = [15, 30, 60] as const;
 
 const NIVEIS_ZOOM_DIA = [
-  { nivel: 0, rotulo: '100%', descricao: 'Compacto', alturaPx: 62 },
-  { nivel: 1, rotulo: '150%', descricao: 'Ampliado', alturaPx: 96 },
-  { nivel: 2, rotulo: '200%', descricao: 'Super Zoom', alturaPx: 138 }
+  { nivel: 0, rotulo: '100%', descricao: 'Compacto', alturaPx: 54 },
+  { nivel: 1, rotulo: '150%', descricao: 'Ampliado', alturaPx: 84 },
+  { nivel: 2, rotulo: '200%', descricao: 'Super Zoom', alturaPx: 124 }
 ] as const;
 
 function toDateKey(d: Date): string {
@@ -95,6 +95,36 @@ function formatarHora(iso: string): string {
   });
 }
 
+function minutosDoDia(d: Date): number {
+  return d.getHours() * 60 + d.getMinutes();
+}
+
+function formatarMinutosDoDia(totalMin: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMin));
+  const h = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const m = String(clamped % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function gerarSlotsMinutos(horaInicio: number, horaFimInclusiva: number, passoMin: number): number[] {
+  const slots: number[] = [];
+  const inicio = Math.max(0, horaInicio) * 60;
+  const fim = Math.min(23, horaFimInclusiva) * 60 + 59;
+  for (let m = inicio; m <= fim; m += passoMin) {
+    slots.push(m);
+  }
+  return slots;
+}
+
+function formatarDuracaoAgendamento(inicioIso: string, fimIso: string): string {
+  const diffMin = Math.round((new Date(fimIso).getTime() - new Date(inicioIso).getTime()) / 60000);
+  if (isNaN(diffMin) || diffMin <= 0) return '';
+  if (diffMin < 60) return `${diffMin} min`;
+  const h = Math.floor(diffMin / 60);
+  const m = diffMin % 60;
+  return m === 0 ? `${h}h` : `${h}h ${m}min`;
+}
+
 function getCorAgendamento(ag: AgendamentoItem): string {
   return ag.corHex || ag.servico?.corHex || '#0F766E';
 }
@@ -102,6 +132,7 @@ function getCorAgendamento(ag: AgendamentoItem): string {
 interface AgendaCalendarioViewProps {
   agendamentos: AgendamentoItem[];
   bloqueios: BloqueioAgendaItem[];
+  duracaoMinimaPadrao?: number;
   onAbrirNovoAgendamento: (dataIsoLocal?: string) => void;
   onAbrirNovoBloqueio: (dataStr?: string) => void;
   onEnviarWhatsapp: (ag: AgendamentoItem) => void;
@@ -115,6 +146,7 @@ interface AgendaCalendarioViewProps {
 export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
   agendamentos,
   bloqueios,
+  duracaoMinimaPadrao = 30,
   onAbrirNovoAgendamento,
   onAbrirNovoBloqueio,
   onEnviarWhatsapp,
@@ -129,10 +161,11 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
 
   const hoje = new Date();
   const hojeKey = toDateKey(hoje);
-  const horaAtual = hoje.getHours();
+  const minutosAtuaisHoje = minutosDoDia(hoje);
 
   const [modo, setModo] = useState<'mes' | 'semana' | 'dia'>('mes');
   const [layoutSemanaPreferido, setLayoutSemanaPreferido] = useState<'auto' | 'vertical' | 'grade'>('auto');
+  const [passoGradePreferido, setPassoGradePreferido] = useState<'auto' | 15 | 30 | 60>('auto');
   const [zoomDiaNivel, setZoomDiaNivel] = useState<number>(1);
   const [dataRef, setDataRef] = useState<Date>(new Date());
   const [diaSelecionadoKey, setDiaSelecionadoKey] = useState<string>(hojeKey);
@@ -141,6 +174,22 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
 
   const layoutSemanaEfetivo: 'vertical' | 'grade' =
     layoutSemanaPreferido === 'auto' ? (isMobile ? 'vertical' : 'grade') : layoutSemanaPreferido;
+
+  const passoDiaEfetivo: 15 | 30 | 60 =
+    passoGradePreferido === 'auto'
+      ? duracaoMinimaPadrao <= 20
+        ? 15
+        : 30
+      : passoGradePreferido;
+
+  const passoSemanaEfetivo: 15 | 30 | 60 =
+    passoGradePreferido === 'auto'
+      ? duracaoMinimaPadrao <= 20
+        ? 15
+        : duracaoMinimaPadrao <= 45
+        ? 30
+        : 60
+      : passoGradePreferido;
 
   const zoomConfig = NIVEIS_ZOOM_DIA[zoomDiaNivel] || NIVEIS_ZOOM_DIA[1];
 
@@ -219,7 +268,7 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
   const agsDiaZoom = useMemo(() => obterAgendamentosDoDia(diaZoomKey), [obterAgendamentosDoDia, diaZoomKey]);
   const bloqsDiaZoom = useMemo(() => obterBloqueiosDoDia(diaZoomKey), [obterBloqueiosDoDia, diaZoomKey]);
 
-  const horasDiaZoom = useMemo(() => {
+  const slotsDiaZoom = useMemo(() => {
     let minH = 7;
     let maxH = 21;
     agsDiaZoom.forEach((a) => {
@@ -235,8 +284,13 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
       if (hIni < minH) minH = hIni;
       if (hFim > maxH) maxH = Math.min(23, hFim);
     });
-    return Array.from({ length: maxH - minH + 1 }, (_, i) => minH + i);
-  }, [agsDiaZoom, bloqsDiaZoom]);
+    return gerarSlotsMinutos(minH, maxH, passoDiaEfetivo);
+  }, [agsDiaZoom, bloqsDiaZoom, passoDiaEfetivo]);
+
+  const slotsSemanaGrade = useMemo(
+    () => gerarSlotsMinutos(7, 21, passoSemanaEfetivo),
+    [passoSemanaEfetivo]
+  );
 
   const tituloPeriodo =
     modo === 'mes'
@@ -1113,10 +1167,42 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* VISÃO SEMANAL — LAYOUT GRADE (7 colunas por hora)                     */}
+      {/* VISÃO SEMANAL — LAYOUT GRADE (7 colunas por faixa 15/30/60 min)       */}
       {/* ===================================================================== */}
       {modo === 'semana' && layoutSemanaEfetivo === 'grade' && (
         <Card sx={{ overflowX: 'auto' }}>
+          <Box
+            sx={{
+              px: 1.5,
+              py: 1,
+              bgcolor: '#F8FAFC',
+              borderBottom: '1px solid #E2E8F0',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 1
+            }}
+          >
+            <Typography variant="caption" color="text.secondary" fontWeight={600}>
+              Clique em um horário livre para agendar ou no cabeçalho do dia para dar Zoom:
+            </Typography>
+            <Stack direction="row" spacing={0.5} alignItems="center">
+              <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                Grade:
+              </Typography>
+              {PASSOS_GRADE_MIN.map((p) => (
+                <Chip
+                  key={p}
+                  size="small"
+                  label={`${p} min`}
+                  color={passoSemanaEfetivo === p ? 'primary' : 'default'}
+                  variant={passoSemanaEfetivo === p ? 'filled' : 'outlined'}
+                  onClick={() => setPassoGradePreferido(p)}
+                />
+              ))}
+            </Stack>
+          </Box>
           <Box sx={{ minWidth: 780 }}>
             {/* Cabeçalho da Semana (clique no dia para dar Zoom) */}
             <Box
@@ -1198,107 +1284,158 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
               })}
             </Box>
 
-            {/* Grade Horária (07h às 21h) */}
-            {HORAS_GRADE.map((hora) => (
-              <Box
-                key={hora}
-                sx={{
-                  display: 'grid',
-                  gridTemplateColumns: '64px repeat(7, minmax(0, 1fr))',
-                  borderBottom: '1px solid #F1F5F9',
-                  minHeight: 54
-                }}
-              >
-                <Box sx={{ p: 0.75, fontSize: 11, color: '#64748B', textAlign: 'right', pr: 1.5 }}>
-                  {String(hora).padStart(2, '0')}:00
-                </Box>
-                {diasSemana.map((d) => {
-                  const key = toDateKey(d);
-                  const agsHora = obterAgendamentosDoDia(key).filter(
-                    (a) => new Date(a.dataHoraInicio).getHours() === hora
-                  );
-                  const bloqsHora = obterBloqueiosDoDia(key).filter((b) => {
-                    if (b.diaInteiro) return false;
-                    const hIni = new Date(b.dataHoraInicio).getHours();
-                    const hFim = new Date(b.dataHoraFim).getHours();
-                    const mFim = new Date(b.dataHoraFim).getMinutes();
-                    return hora >= hIni && (hora < hFim || (hora === hFim && mFim > 0));
-                  });
+            {/* Grade Horária Fracionada (15 / 30 / 60 min) */}
+            {slotsSemanaGrade.map((slotMin) => {
+              const slotFim = slotMin + passoSemanaEfetivo;
+              const slotStr = formatarMinutosDoDia(slotMin);
+              const ehHoraCheia = slotMin % 60 === 0;
 
-                  return (
-                    <Box
-                      key={key}
-                      onClick={(e) => {
-                        if (e.target === e.currentTarget) {
-                          onAbrirNovoAgendamento(`${key}T${String(hora).padStart(2, '0')}:00`);
-                        }
-                      }}
-                      sx={{
-                        p: 0.4,
-                        borderLeft: '1px solid #E2E8F0',
-                        cursor: 'pointer',
-                        '&:hover': { bgcolor: '#F8FAFC' },
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 0.4
-                      }}
-                    >
-                      {bloqsHora.map((b) => (
-                        <Box
-                          key={b.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setBloqSelecionado(b);
-                          }}
-                          sx={{
-                            px: 0.75,
-                            py: 0.4,
-                            borderRadius: 1,
-                            color: '#fff',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            background: `repeating-linear-gradient(45deg, ${b.corHex}, ${b.corHex} 6px, ${b.corHex}CC 6px, ${b.corHex}CC 12px)`
-                          }}
-                        >
-                          🚫 {b.titulo}
-                        </Box>
-                      ))}
+              return (
+                <Box
+                  key={slotMin}
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: '64px repeat(7, minmax(0, 1fr))',
+                    borderBottom: ehHoraCheia ? '1px solid #E2E8F0' : '1px dashed #F1F5F9',
+                    minHeight: passoSemanaEfetivo === 60 ? 54 : passoSemanaEfetivo === 30 ? 40 : 32
+                  }}
+                >
+                  <Box
+                    sx={{
+                      p: 0.6,
+                      fontSize: ehHoraCheia ? 11.5 : 10,
+                      fontWeight: ehHoraCheia ? 700 : 500,
+                      color: ehHoraCheia ? '#475569' : '#94A3B8',
+                      textAlign: 'right',
+                      pr: 1.25
+                    }}
+                  >
+                    {slotStr}
+                  </Box>
+                  {diasSemana.map((d) => {
+                    const key = toDateKey(d);
+                    const agsDia = obterAgendamentosDoDia(key);
+                    const agsSlot = agsDia.filter((a) => {
+                      const iniM = minutosDoDia(new Date(a.dataHoraInicio));
+                      return iniM >= slotMin && iniM < slotFim;
+                    });
+                    const agsEmAndamento = agsDia.filter((a) => {
+                      if (a.status.startsWith('cancelado')) return false;
+                      const iniM = minutosDoDia(new Date(a.dataHoraInicio));
+                      const fimM = minutosDoDia(new Date(a.dataHoraFim));
+                      return iniM < slotMin && fimM > slotMin;
+                    });
+                    const bloqsSlot = obterBloqueiosDoDia(key).filter((b) => {
+                      if (b.diaInteiro) return false;
+                      const iniM = minutosDoDia(new Date(b.dataHoraInicio));
+                      const fimM = minutosDoDia(new Date(b.dataHoraFim));
+                      return iniM < slotFim && fimM > slotMin;
+                    });
 
-                      {agsHora.map((ag) => {
-                        const cor = getCorAgendamento(ag);
-                        const cancelado = ag.status.startsWith('cancelado');
-                        const hStr = formatarHora(ag.dataHoraInicio);
-                        return (
+                    return (
+                      <Box
+                        key={key}
+                        onClick={(e) => {
+                          if (e.target === e.currentTarget) {
+                            onAbrirNovoAgendamento(`${key}T${slotStr}`);
+                          }
+                        }}
+                        sx={{
+                          p: 0.35,
+                          borderLeft: '1px solid #E2E8F0',
+                          cursor: 'pointer',
+                          '&:hover': { bgcolor: '#F8FAFC' },
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 0.35
+                        }}
+                      >
+                        {bloqsSlot.map((b) => (
                           <Box
-                            key={ag.id}
+                            key={b.id}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setAgSelecionado(ag);
+                              setBloqSelecionado(b);
                             }}
                             sx={{
-                              px: 0.75,
-                              py: 0.5,
-                              borderRadius: 1.2,
-                              bgcolor: cor,
+                              px: 0.7,
+                              py: 0.3,
+                              borderRadius: 1,
                               color: '#fff',
-                              fontSize: 11.5,
-                              fontWeight: 600,
-                              opacity: cancelado ? 0.45 : 1,
-                              textDecoration: cancelado ? 'line-through' : 'none'
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              background: `repeating-linear-gradient(45deg, ${b.corHex}, ${b.corHex} 6px, ${b.corHex}CC 6px, ${b.corHex}CC 12px)`
                             }}
                           >
-                            {hStr} · {ag.formatoAtendimento === 'online' ? '💻 ' : ''}
-                            {ag.tipoAtendimento === 'retorno' ? '🔄 ' : ag.grupoRecorrenciaId ? '🔁 ' : ''}
-                            {ag.cliente?.nome || 'Cliente'}
-                            {ag.tipoAtendimento === 'pacote' ? ' 🎟️' : ''}
+                            🚫 {b.titulo}
                           </Box>
-                        );
-                      })}
-                    </Box>
-                  );
-                })}
-              </Box>
-            ))}
+                        ))}
+
+                        {agsEmAndamento.map((ag) => {
+                          const cor = getCorAgendamento(ag);
+                          return (
+                            <Box
+                              key={`cont-${ag.id}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAgSelecionado(ag);
+                              }}
+                              sx={{
+                                px: 0.65,
+                                py: 0.25,
+                                borderRadius: 1,
+                                bgcolor: `${cor}18`,
+                                borderLeft: `3px solid ${cor}`,
+                                color: '#334155',
+                                fontSize: 10.5,
+                                fontWeight: 600,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              ↳ {ag.cliente?.nome || 'Cliente'} (até {formatarHora(ag.dataHoraFim)})
+                            </Box>
+                          );
+                        })}
+
+                        {agsSlot.map((ag) => {
+                          const cor = getCorAgendamento(ag);
+                          const cancelado = ag.status.startsWith('cancelado');
+                          const hIni = formatarHora(ag.dataHoraInicio);
+                          const hFim = formatarHora(ag.dataHoraFim);
+                          return (
+                            <Box
+                              key={ag.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAgSelecionado(ag);
+                              }}
+                              sx={{
+                                px: 0.7,
+                                py: 0.4,
+                                borderRadius: 1.2,
+                                bgcolor: cor,
+                                color: '#fff',
+                                fontSize: 11,
+                                fontWeight: 600,
+                                opacity: cancelado ? 0.45 : 1,
+                                textDecoration: cancelado ? 'line-through' : 'none'
+                              }}
+                            >
+                              {hIni}–{hFim} · {ag.formatoAtendimento === 'online' ? '💻 ' : ''}
+                              {ag.tipoAtendimento === 'retorno' ? '🔄 ' : ag.grupoRecorrenciaId ? '🔁 ' : ''}
+                              {ag.cliente?.nome || 'Cliente'}
+                              {ag.tipoAtendimento === 'pacote' ? ' 🎟️' : ''}
+                            </Box>
+                          );
+                        })}
+                      </Box>
+                    );
+                  })}
+                </Box>
+              );
+            })}
           </Box>
         </Card>
       )}
@@ -1393,7 +1530,7 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
             </Stack>
           )}
 
-          {/* Grade Horária com Zoom */}
+          {/* Grade Horária com Zoom e Intervalo Fracionado (15 / 30 / 60 min) */}
           <Card sx={{ overflow: 'hidden' }}>
             <Box
               sx={{
@@ -1411,57 +1548,108 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
               <Typography variant="subtitle2" fontWeight={700} color="text.secondary">
                 {agsDiaZoom.length} agendamento(s) · Toque em qualquer horário para agendar
               </Typography>
-              <Stack direction="row" spacing={0.75}>
-                <Chip
-                  size="small"
-                  variant={zoomDiaNivel === 0 ? 'filled' : 'outlined'}
-                  color={zoomDiaNivel === 0 ? 'primary' : 'default'}
-                  label="100%"
-                  onClick={() => setZoomDiaNivel(0)}
-                />
-                <Chip
-                  size="small"
-                  variant={zoomDiaNivel === 1 ? 'filled' : 'outlined'}
-                  color={zoomDiaNivel === 1 ? 'primary' : 'default'}
-                  label="150%"
-                  onClick={() => setZoomDiaNivel(1)}
-                />
-                <Chip
-                  size="small"
-                  variant={zoomDiaNivel === 2 ? 'filled' : 'outlined'}
-                  color={zoomDiaNivel === 2 ? 'primary' : 'default'}
-                  label="200%"
-                  onClick={() => setZoomDiaNivel(2)}
-                />
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+                <Stack direction="row" spacing={0.5} alignItems="center">
+                  <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    Intervalo:
+                  </Typography>
+                  {PASSOS_GRADE_MIN.map((p) => (
+                    <Chip
+                      key={p}
+                      size="small"
+                      variant={passoDiaEfetivo === p ? 'filled' : 'outlined'}
+                      color={passoDiaEfetivo === p ? 'secondary' : 'default'}
+                      label={`${p}m`}
+                      onClick={() => setPassoGradePreferido(p)}
+                    />
+                  ))}
+                </Stack>
+                <Stack direction="row" spacing={0.5} alignItems="center">
+                  <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    Zoom:
+                  </Typography>
+                  <Chip
+                    size="small"
+                    variant={zoomDiaNivel === 0 ? 'filled' : 'outlined'}
+                    color={zoomDiaNivel === 0 ? 'primary' : 'default'}
+                    label="100%"
+                    onClick={() => setZoomDiaNivel(0)}
+                  />
+                  <Chip
+                    size="small"
+                    variant={zoomDiaNivel === 1 ? 'filled' : 'outlined'}
+                    color={zoomDiaNivel === 1 ? 'primary' : 'default'}
+                    label="150%"
+                    onClick={() => setZoomDiaNivel(1)}
+                  />
+                  <Chip
+                    size="small"
+                    variant={zoomDiaNivel === 2 ? 'filled' : 'outlined'}
+                    color={zoomDiaNivel === 2 ? 'primary' : 'default'}
+                    label="200%"
+                    onClick={() => setZoomDiaNivel(2)}
+                  />
+                </Stack>
               </Stack>
             </Box>
 
-            {horasDiaZoom.map((hora) => {
-              const horaStr = `${String(hora).padStart(2, '0')}:00`;
-              const ehHoraAtual = diaZoomKey === hojeKey && hora === horaAtual;
+            {slotsDiaZoom.map((slotMin) => {
+              const slotFim = slotMin + passoDiaEfetivo;
+              const slotStr = formatarMinutosDoDia(slotMin);
+              const ehHoraCheia = slotMin % 60 === 0;
+              const ehSlotAtual =
+                diaZoomKey === hojeKey && minutosAtuaisHoje >= slotMin && minutosAtuaisHoje < slotFim;
 
-              const agsHora = agsDiaZoom.filter((a) => new Date(a.dataHoraInicio).getHours() === hora);
-              const bloqsHora = bloqsDiaZoom.filter((b) => {
-                if (b.diaInteiro) return false;
-                const hIni = new Date(b.dataHoraInicio).getHours();
-                const hFim = new Date(b.dataHoraFim).getHours();
-                const mFim = new Date(b.dataHoraFim).getMinutes();
-                return hora >= hIni && (hora < hFim || (hora === hFim && mFim > 0));
+              const agsSlot = agsDiaZoom.filter((a) => {
+                const iniM = minutosDoDia(new Date(a.dataHoraInicio));
+                return iniM >= slotMin && iniM < slotFim;
               });
+
+              const agsEmAndamento = agsDiaZoom.filter((a) => {
+                if (a.status.startsWith('cancelado')) return false;
+                const iniM = minutosDoDia(new Date(a.dataHoraInicio));
+                const fimM = minutosDoDia(new Date(a.dataHoraFim));
+                return iniM < slotMin && fimM > slotMin;
+              });
+
+              const bloqsSlot = bloqsDiaZoom.filter((b) => {
+                if (b.diaInteiro) return false;
+                const iniM = minutosDoDia(new Date(b.dataHoraInicio));
+                const fimM = minutosDoDia(new Date(b.dataHoraFim));
+                return iniM < slotFim && fimM > slotMin;
+              });
+
+              // Sugestão inteligente do próximo horário livre exato após o último atendimento desta faixa
+              const ultimoFimMinNoSlot = [...agsSlot, ...agsEmAndamento]
+                .filter((a) => !a.status.startsWith('cancelado'))
+                .map((a) => minutosDoDia(new Date(a.dataHoraFim)))
+                .filter((fimM) => fimM > slotMin && fimM < slotFim)
+                .sort((a, b) => b - a)[0];
+
+              const proximoHorarioEncaixe = ultimoFimMinNoSlot
+                ? formatarMinutosDoDia(ultimoFimMinNoSlot)
+                : slotStr;
+
+              const slotLivre = agsSlot.length === 0 && agsEmAndamento.length === 0 && bloqsSlot.length === 0;
 
               return (
                 <Box
-                  key={hora}
+                  key={slotMin}
                   sx={{
                     display: 'grid',
-                    gridTemplateColumns: { xs: '62px 1fr', sm: '78px 1fr' },
-                    minHeight: zoomConfig.alturaPx,
-                    borderBottom: '1px solid #E2E8F0',
-                    bgcolor: ehHoraAtual ? '#F0FDFA' : '#FFFFFF',
+                    gridTemplateColumns: { xs: '64px 1fr', sm: '80px 1fr' },
+                    minHeight:
+                      passoDiaEfetivo === 60
+                        ? zoomConfig.alturaPx + 14
+                        : passoDiaEfetivo === 30
+                        ? zoomConfig.alturaPx
+                        : Math.max(46, zoomConfig.alturaPx - 12),
+                    borderBottom: ehHoraCheia ? '1px solid #CBD5E1' : '1px dashed #E2E8F0',
+                    bgcolor: ehSlotAtual ? '#F0FDFA' : '#FFFFFF',
                     position: 'relative'
                   }}
                 >
-                  {/* Coluna da Hora */}
+                  {/* Coluna do Horário */}
                   <Box
                     sx={{
                       p: 1,
@@ -1470,20 +1658,20 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
                       flexDirection: 'column',
                       alignItems: 'flex-end',
                       justifyContent: 'space-between',
-                      bgcolor: ehHoraAtual ? '#CCFBF1' : '#F8FAFC'
+                      bgcolor: ehSlotAtual ? '#CCFBF1' : ehHoraCheia ? '#F8FAFC' : '#FFFFFF'
                     }}
                   >
                     <Typography
                       variant="caption"
                       sx={{
-                        fontWeight: ehHoraAtual ? 900 : 700,
-                        color: ehHoraAtual ? '#0F766E' : '#475569',
-                        fontSize: zoomDiaNivel >= 2 ? 13 : 12
+                        fontWeight: ehSlotAtual ? 900 : ehHoraCheia ? 700 : 500,
+                        color: ehSlotAtual ? '#0F766E' : ehHoraCheia ? '#334155' : '#94A3B8',
+                        fontSize: ehHoraCheia ? (zoomDiaNivel >= 2 ? 13 : 12) : 11
                       }}
                     >
-                      {horaStr}
+                      {slotStr}
                     </Typography>
-                    {ehHoraAtual && (
+                    {ehSlotAtual && (
                       <Chip
                         size="small"
                         color="primary"
@@ -1491,48 +1679,73 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
                         sx={{ height: 18, fontSize: 9.5, '& .MuiChip-label': { px: 0.6 } }}
                       />
                     )}
-                    {zoomDiaNivel >= 1 && !ehHoraAtual && (
-                      <Typography variant="caption" sx={{ fontSize: 10, color: '#94A3B8' }}>
-                        {String(hora).padStart(2, '0')}:30
-                      </Typography>
-                    )}
                   </Box>
 
-                  {/* Área dos compromissos + ação rápida na hora */}
+                  {/* Área dos compromissos + ação rápida na faixa */}
                   <Box
                     onClick={(e) => {
                       if (e.target === e.currentTarget) {
-                        onAbrirNovoAgendamento(`${diaZoomKey}T${horaStr}`);
+                        onAbrirNovoAgendamento(`${diaZoomKey}T${proximoHorarioEncaixe}`);
                       }
                     }}
                     sx={{
-                      p: zoomDiaNivel === 0 ? 0.75 : 1.15,
+                      p: zoomDiaNivel === 0 ? 0.75 : 1.05,
                       cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
-                      justifyContent: agsHora.length === 0 && bloqsHora.length === 0 ? 'center' : 'flex-start',
-                      gap: 0.85,
-                      backgroundImage:
-                        zoomDiaNivel >= 1
-                          ? 'linear-gradient(to bottom, transparent 49.5%, #F1F5F9 49.5%, #F1F5F9 50.5%, transparent 50.5%)'
-                          : 'none',
+                      justifyContent: slotLivre ? 'center' : 'flex-start',
+                      gap: 0.75,
                       '&:hover': { bgcolor: 'rgba(15, 118, 110, 0.03)' }
                     }}
                   >
-                    {bloqsHora.map((b) => renderCartaoBloqueioDetalhado(b))}
+                    {bloqsSlot.map((b) => renderCartaoBloqueioDetalhado(b))}
 
-                    {agsHora.map((ag) => renderCartaoAgendamentoDetalhado(ag, zoomDiaNivel === 0))}
+                    {agsEmAndamento.map((ag) => {
+                      const cor = getCorAgendamento(ag);
+                      return (
+                        <Box
+                          key={`andamento-${ag.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAgSelecionado(ag);
+                          }}
+                          sx={{
+                            px: 1.15,
+                            py: 0.65,
+                            borderRadius: 1.25,
+                            bgcolor: `${cor}14`,
+                            borderLeft: `4px solid ${cor}`,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 1
+                          }}
+                        >
+                          <Typography variant="caption" fontWeight={700} color="text.primary">
+                            ↳ Em andamento: {ag.cliente?.nome || 'Cliente'} ({formatarHora(ag.dataHoraInicio)}–
+                            {formatarHora(ag.dataHoraFim)})
+                          </Typography>
+                          <Chip
+                            size="small"
+                            label={`até ${formatarHora(ag.dataHoraFim)}`}
+                            sx={{ height: 20, fontSize: 10, bgcolor: '#FFFFFF' }}
+                          />
+                        </Box>
+                      );
+                    })}
 
-                    {agsHora.length === 0 && bloqsHora.length === 0 ? (
+                    {agsSlot.map((ag) => renderCartaoAgendamentoDetalhado(ag, zoomDiaNivel === 0))}
+
+                    {slotLivre ? (
                       <Stack
                         direction="row"
                         alignItems="center"
                         justifyContent="space-between"
-                        onClick={() => onAbrirNovoAgendamento(`${diaZoomKey}T${horaStr}`)}
+                        onClick={() => onAbrirNovoAgendamento(`${diaZoomKey}T${slotStr}`)}
                         sx={{ color: '#94A3B8', px: 0.5 }}
                       >
                         <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-                          Horário livre — toque para agendar às {horaStr}
+                          Horário livre — toque para agendar às {slotStr}
                         </Typography>
                         <AddIcon sx={{ fontSize: 18, color: '#0F766E', opacity: 0.65 }} />
                       </Stack>
@@ -1544,11 +1757,13 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
                           startIcon={<AddIcon />}
                           onClick={(e) => {
                             e.stopPropagation();
-                            onAbrirNovoAgendamento(`${diaZoomKey}T${horaStr}`);
+                            onAbrirNovoAgendamento(`${diaZoomKey}T${proximoHorarioEncaixe}`);
                           }}
                           sx={{ py: 0.1, fontSize: 11.5 }}
                         >
-                          Encaixar às {horaStr}
+                          {ultimoFimMinNoSlot
+                            ? `Agendar a seguir (${proximoHorarioEncaixe})`
+                            : `Encaixar às ${slotStr}`}
                         </Button>
                       </Box>
                     )}
@@ -1571,13 +1786,15 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
               <Stack spacing={1.5} sx={{ mt: 1 }}>
                 <Typography variant="body2">
                   <strong>Data/Hora:</strong>{' '}
-                  {new Date(agSelecionado.dataHoraInicio).toLocaleString('pt-BR', {
+                  {new Date(agSelecionado.dataHoraInicio).toLocaleDateString('pt-BR', {
                     weekday: 'short',
                     day: '2-digit',
-                    month: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
+                    month: '2-digit'
+                  })}{' '}
+                  · {formatarHora(agSelecionado.dataHoraInicio)} às {formatarHora(agSelecionado.dataHoraFim)}
+                  {formatarDuracaoAgendamento(agSelecionado.dataHoraInicio, agSelecionado.dataHoraFim)
+                    ? ` (${formatarDuracaoAgendamento(agSelecionado.dataHoraInicio, agSelecionado.dataHoraFim)})`
+                    : ''}
                 </Typography>
                 <Typography variant="body2">
                   <strong>Serviço:</strong> {agSelecionado.servico?.nome || 'Atendimento'}

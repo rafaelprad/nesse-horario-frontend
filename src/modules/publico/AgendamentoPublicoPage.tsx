@@ -81,8 +81,9 @@ export const AgendamentoPublicoPage: React.FC = () => {
     if (!slug) return;
     setErro('');
     const profQuery = idProfissional ? `&idProfissional=${encodeURIComponent(idProfissional)}` : '';
+    const srvQuery = idServico ? `&idServico=${encodeURIComponent(idServico)}` : '';
     apiFetch<AgendaPublicaResponse>(
-      `/api/publico/agenda/${encodeURIComponent(slug)}?data=${encodeURIComponent(data)}${profQuery}`,
+      `/api/publico/agenda/${encodeURIComponent(slug)}?data=${encodeURIComponent(data)}${profQuery}${srvQuery}`,
       { skipAuth: true }
     )
       .then((res) => {

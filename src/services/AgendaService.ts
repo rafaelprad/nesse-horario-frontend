@@ -387,6 +387,8 @@ export class AgendaService {
       idPacoteCliente?: string;
       idAgendamentoOrigem?: string;
       dataHoraInicio: string;
+      dataHoraFim?: string;
+      duracaoMin?: number;
       valorCobrado?: number;
       pago?: boolean;
       corHex?: string;
