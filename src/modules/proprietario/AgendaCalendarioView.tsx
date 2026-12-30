@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Box,
   Card,
@@ -14,7 +14,10 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  Tooltip
+  Tooltip,
+  Divider,
+  useTheme,
+  useMediaQuery
 } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -26,6 +29,13 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ReplayIcon from '@mui/icons-material/Replay';
+import ZoomInIcon from '@mui/icons-material/ZoomIn';
+import ZoomOutIcon from '@mui/icons-material/ZoomOut';
+import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
+import CalendarViewWeekIcon from '@mui/icons-material/CalendarViewWeek';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import ViewDayIcon from '@mui/icons-material/ViewDay';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import { AgendamentoItem, BloqueioAgendaItem } from '../../services/AgendaService';
 import { labelComunicadorOnline } from '../../services/whatsappService';
 
@@ -49,13 +59,40 @@ export const CORES_BLOQUEIO = [
 ];
 
 const DIAS_CABECALHO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const DIAS_SEMANA_COMPLETO = [
+  'Domingo',
+  'Segunda-feira',
+  'Terça-feira',
+  'Quarta-feira',
+  'Quinta-feira',
+  'Sexta-feira',
+  'Sábado'
+];
 const HORAS_GRADE = Array.from({ length: 15 }, (_, i) => i + 7); // 07:00 às 21:00
+
+const NIVEIS_ZOOM_DIA = [
+  { nivel: 0, rotulo: '100%', descricao: 'Compacto', alturaPx: 62 },
+  { nivel: 1, rotulo: '150%', descricao: 'Ampliado', alturaPx: 96 },
+  { nivel: 2, rotulo: '200%', descricao: 'Super Zoom', alturaPx: 138 }
+] as const;
 
 function toDateKey(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function fromDateKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+}
+
+function formatarHora(iso: string): string {
+  return new Date(iso).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 }
 
 function getCorAgendamento(ag: AgendamentoItem): string {
@@ -87,12 +124,25 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
   onAgendarRetorno,
   onRemoverBloqueio
 }) => {
-  const [modo, setModo] = useState<'mes' | 'semana'>('mes');
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+
+  const hoje = new Date();
+  const hojeKey = toDateKey(hoje);
+  const horaAtual = hoje.getHours();
+
+  const [modo, setModo] = useState<'mes' | 'semana' | 'dia'>('mes');
+  const [layoutSemanaPreferido, setLayoutSemanaPreferido] = useState<'auto' | 'vertical' | 'grade'>('auto');
+  const [zoomDiaNivel, setZoomDiaNivel] = useState<number>(1);
   const [dataRef, setDataRef] = useState<Date>(new Date());
+  const [diaSelecionadoKey, setDiaSelecionadoKey] = useState<string>(hojeKey);
   const [agSelecionado, setAgSelecionado] = useState<AgendamentoItem | null>(null);
   const [bloqSelecionado, setBloqSelecionado] = useState<BloqueioAgendaItem | null>(null);
 
-  const hojeKey = toDateKey(new Date());
+  const layoutSemanaEfetivo: 'vertical' | 'grade' =
+    layoutSemanaPreferido === 'auto' ? (isMobile ? 'vertical' : 'grade') : layoutSemanaPreferido;
+
+  const zoomConfig = NIVEIS_ZOOM_DIA[zoomDiaNivel] || NIVEIS_ZOOM_DIA[1];
 
   const diasMes = useMemo(() => {
     const ano = dataRef.getFullYear();
@@ -120,252 +170,955 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
     const nova = new Date(dataRef);
     if (modo === 'mes') {
       nova.setMonth(nova.getMonth() + direcao);
-    } else {
+    } else if (modo === 'semana') {
       nova.setDate(nova.getDate() + direcao * 7);
+    } else {
+      nova.setDate(nova.getDate() + direcao);
+      setDiaSelecionadoKey(toDateKey(nova));
     }
     setDataRef(nova);
   };
 
-  const obterAgendamentosDoDia = (dateKey: string) =>
-    agendamentos.filter((a) => toDateKey(new Date(a.dataHoraInicio)) === dateKey);
+  const irParaHoje = () => {
+    const agora = new Date();
+    setDataRef(agora);
+    setDiaSelecionadoKey(toDateKey(agora));
+  };
 
-  const obterBloqueiosDoDia = (dateKey: string) =>
-    bloqueios.filter((b) => {
-      const ini = toDateKey(new Date(b.dataHoraInicio));
-      const fim = toDateKey(new Date(b.dataHoraFim));
-      return dateKey >= ini && dateKey <= fim;
+  const abrirZoomDia = (dia: Date | string) => {
+    const d = typeof dia === 'string' ? fromDateKey(dia) : new Date(dia);
+    setDataRef(d);
+    setDiaSelecionadoKey(toDateKey(d));
+    setModo('dia');
+  };
+
+  const obterAgendamentosDoDia = useCallback(
+    (dateKey: string) =>
+      agendamentos
+        .filter((a) => toDateKey(new Date(a.dataHoraInicio)) === dateKey)
+        .sort((a, b) => new Date(a.dataHoraInicio).getTime() - new Date(b.dataHoraInicio).getTime()),
+    [agendamentos]
+  );
+
+  const obterBloqueiosDoDia = useCallback(
+    (dateKey: string) =>
+      bloqueios
+        .filter((b) => {
+          const ini = toDateKey(new Date(b.dataHoraInicio));
+          const fim = toDateKey(new Date(b.dataHoraFim));
+          return dateKey >= ini && dateKey <= fim;
+        })
+        .sort((a, b) => new Date(a.dataHoraInicio).getTime() - new Date(b.dataHoraInicio).getTime()),
+    [bloqueios]
+  );
+
+  const dataAtivaKey = modo === 'mes' ? diaSelecionadoKey : toDateKey(dataRef);
+  const diaSelecionadoDate = useMemo(() => fromDateKey(diaSelecionadoKey), [diaSelecionadoKey]);
+
+  const diaZoomKey = toDateKey(dataRef);
+  const agsDiaZoom = useMemo(() => obterAgendamentosDoDia(diaZoomKey), [obterAgendamentosDoDia, diaZoomKey]);
+  const bloqsDiaZoom = useMemo(() => obterBloqueiosDoDia(diaZoomKey), [obterBloqueiosDoDia, diaZoomKey]);
+
+  const horasDiaZoom = useMemo(() => {
+    let minH = 7;
+    let maxH = 21;
+    agsDiaZoom.forEach((a) => {
+      const hIni = new Date(a.dataHoraInicio).getHours();
+      const hFim = new Date(a.dataHoraFim).getHours();
+      if (hIni < minH) minH = hIni;
+      if (hFim > maxH) maxH = Math.min(23, hFim);
     });
+    bloqsDiaZoom.forEach((b) => {
+      if (b.diaInteiro) return;
+      const hIni = new Date(b.dataHoraInicio).getHours();
+      const hFim = new Date(b.dataHoraFim).getHours();
+      if (hIni < minH) minH = hIni;
+      if (hFim > maxH) maxH = Math.min(23, hFim);
+    });
+    return Array.from({ length: maxH - minH + 1 }, (_, i) => minH + i);
+  }, [agsDiaZoom, bloqsDiaZoom]);
 
   const tituloPeriodo =
     modo === 'mes'
       ? dataRef.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
-      : `${diasSemana[0].toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} — ${diasSemana[6].toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+      : modo === 'semana'
+      ? `${diasSemana[0].toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} — ${diasSemana[6].toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}`
+      : dataRef.toLocaleDateString('pt-BR', {
+          weekday: isMobile ? 'short' : 'long',
+          day: '2-digit',
+          month: isMobile ? 'short' : 'long',
+          year: 'numeric'
+        });
+
+  const renderCartaoAgendamentoDetalhado = (ag: AgendamentoItem, compacto = false) => {
+    const cor = getCorAgendamento(ag);
+    const cancelado = ag.status.startsWith('cancelado');
+    const horaIni = formatarHora(ag.dataHoraInicio);
+    const horaFim = formatarHora(ag.dataHoraFim);
+
+    return (
+      <Box
+        key={ag.id}
+        onClick={() => setAgSelecionado(ag)}
+        sx={{
+          cursor: 'pointer',
+          p: compacto ? 1 : 1.25,
+          borderRadius: 1.5,
+          border: '1px solid #E2E8F0',
+          borderLeft: `5px solid ${cor}`,
+          bgcolor: cancelado ? '#F8FAFC' : '#FFFFFF',
+          opacity: cancelado ? 0.55 : 1,
+          transition: 'box-shadow 0.15s ease, transform 0.12s ease',
+          '&:hover': { boxShadow: '0 2px 8px rgba(15,23,42,0.08)' },
+          '&:active': { transform: 'scale(0.995)' }
+        }}
+      >
+        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Stack direction="row" alignItems="center" spacing={0.75} flexWrap="wrap" useFlexGap>
+              <Chip
+                size="small"
+                icon={<AccessTimeIcon sx={{ fontSize: '14px !important', color: '#fff !important' }} />}
+                label={`${horaIni}–${horaFim}`}
+                sx={{
+                  height: 22,
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  bgcolor: cor,
+                  color: '#FFFFFF'
+                }}
+              />
+              <Typography
+                variant="subtitle2"
+                sx={{
+                  fontWeight: 700,
+                  textDecoration: cancelado ? 'line-through' : 'none',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {ag.cliente?.nome || 'Cliente'}
+              </Typography>
+            </Stack>
+
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.4 }}>
+              {ag.servico?.nome || 'Atendimento'}
+              {ag.profissional?.nome ? ` · ${ag.profissional.nome}` : ''}
+              {ag.cliente?.responsavel ? ` · Resp.: ${ag.cliente.responsavel}` : ''}
+            </Typography>
+
+            <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mt: 0.6 }}>
+              {ag.formatoAtendimento === 'online' && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color="primary"
+                  label={`💻 ${labelComunicadorOnline(ag.tipoComunicador)}`}
+                  sx={{ height: 20, fontSize: 10.5 }}
+                />
+              )}
+              {ag.tipoAtendimento === 'retorno' && (
+                <Chip size="small" color="info" label="🔄 Retorno" sx={{ height: 20, fontSize: 10.5 }} />
+              )}
+              {ag.tipoAtendimento === 'pacote' && (
+                <Chip size="small" color="secondary" label="🎟️ Pacote" sx={{ height: 20, fontSize: 10.5 }} />
+              )}
+              {ag.grupoRecorrenciaId && (
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  color="info"
+                  label={`🔁 ${ag.recorrenciaIndice || ''}/${ag.recorrenciaTotal || ''}`}
+                  sx={{ height: 20, fontSize: 10.5 }}
+                />
+              )}
+              {ag.confirmadoClienteEm && !cancelado && (
+                <Chip
+                  size="small"
+                  color="success"
+                  variant="outlined"
+                  label="✅ Confirmado"
+                  sx={{ height: 20, fontSize: 10.5 }}
+                />
+              )}
+              {cancelado && (
+                <Chip size="small" color="error" variant="outlined" label="Cancelado" sx={{ height: 20, fontSize: 10.5 }} />
+              )}
+            </Stack>
+          </Box>
+
+          {!cancelado && (
+            <Tooltip title="Enviar lembrete no WhatsApp">
+              <IconButton
+                size="small"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEnviarWhatsapp(ag);
+                }}
+                sx={{
+                  bgcolor: '#DCFCE7',
+                  color: '#15803D',
+                  '&:hover': { bgcolor: '#BBF7D0' },
+                  width: 34,
+                  height: 34,
+                  flexShrink: 0
+                }}
+              >
+                <WhatsAppIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Stack>
+      </Box>
+    );
+  };
+
+  const renderCartaoBloqueioDetalhado = (b: BloqueioAgendaItem) => (
+    <Box
+      key={b.id}
+      onClick={() => setBloqSelecionado(b)}
+      sx={{
+        cursor: 'pointer',
+        px: 1.25,
+        py: 0.9,
+        borderRadius: 1.5,
+        color: '#FFFFFF',
+        fontSize: 12.5,
+        fontWeight: 700,
+        background: `repeating-linear-gradient(45deg, ${b.corHex}, ${b.corHex} 8px, ${b.corHex}CC 8px, ${b.corHex}CC 16px)`
+      }}
+    >
+      🚫{' '}
+      {b.diaInteiro
+        ? `Dia inteiro: ${b.titulo}`
+        : `${formatarHora(b.dataHoraInicio)}–${formatarHora(b.dataHoraFim)} · ${b.titulo}`}
+    </Box>
+  );
+
+  const agsDiaSelecionado = useMemo(
+    () => obterAgendamentosDoDia(diaSelecionadoKey),
+    [obterAgendamentosDoDia, diaSelecionadoKey]
+  );
+  const bloqsDiaSelecionado = useMemo(
+    () => obterBloqueiosDoDia(diaSelecionadoKey),
+    [obterBloqueiosDoDia, diaSelecionadoKey]
+  );
 
   return (
     <Box>
       {/* Toolbar do Calendário */}
       <Card sx={{ mb: 2 }}>
-        <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ xs: 'stretch', sm: 'center' }}
-            spacing={1.5}
-          >
-            <Stack direction="row" alignItems="center" spacing={1}>
-              <IconButton size="small" onClick={() => navegar(-1)}>
-                <ChevronLeftIcon />
-              </IconButton>
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<TodayIcon />}
-                onClick={() => setDataRef(new Date())}
+        <CardContent sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, '&:last-child': { pb: 1.5 } }}>
+          <Stack spacing={1.5}>
+            {/* Linha 1: Navegação e Título */}
+            <Stack
+              direction={{ xs: 'column', md: 'row' }}
+              justifyContent="space-between"
+              alignItems={{ xs: 'stretch', md: 'center' }}
+              spacing={1.25}
+            >
+              <Stack direction="row" alignItems="center" spacing={0.75} justifyContent="space-between">
+                <Stack direction="row" alignItems="center" spacing={0.5}>
+                  <IconButton
+                    size={isMobile ? 'medium' : 'small'}
+                    onClick={() => navegar(-1)}
+                    aria-label="Período anterior"
+                  >
+                    <ChevronLeftIcon />
+                  </IconButton>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<TodayIcon />}
+                    onClick={irParaHoje}
+                  >
+                    Hoje
+                  </Button>
+                  <IconButton
+                    size={isMobile ? 'medium' : 'small'}
+                    onClick={() => navegar(1)}
+                    aria-label="Próximo período"
+                  >
+                    <ChevronRightIcon />
+                  </IconButton>
+                </Stack>
+
+                <Typography
+                  variant={isMobile ? 'subtitle1' : 'h6'}
+                  fontWeight={700}
+                  sx={{ textTransform: 'capitalize', ml: 1, flex: 1, textAlign: { xs: 'right', md: 'left' } }}
+                >
+                  {tituloPeriodo}
+                </Typography>
+              </Stack>
+
+              {/* Seletor de Modo: Mês | Semana | Dia (Zoom) */}
+              <Stack
+                direction="row"
+                spacing={1}
+                alignItems="center"
+                justifyContent={{ xs: 'space-between', md: 'flex-end' }}
+                flexWrap="wrap"
+                useFlexGap
               >
-                Hoje
-              </Button>
-              <IconButton size="small" onClick={() => navegar(1)}>
-                <ChevronRightIcon />
-              </IconButton>
-              <Typography variant="h6" sx={{ textTransform: 'capitalize', ml: 1 }}>
-                {tituloPeriodo}
-              </Typography>
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  color="primary"
+                  fullWidth={isMobile}
+                  value={modo}
+                  onChange={(_e, v) => {
+                    if (!v) return;
+                    if (v === 'dia' && modo === 'mes') {
+                      setDataRef(fromDateKey(diaSelecionadoKey));
+                    }
+                    setModo(v);
+                  }}
+                >
+                  <ToggleButton value="mes" sx={{ gap: 0.5, px: { xs: 1.25, sm: 1.5 } }}>
+                    <CalendarMonthIcon fontSize="small" />
+                    Mês
+                  </ToggleButton>
+                  <ToggleButton value="semana" sx={{ gap: 0.5, px: { xs: 1.25, sm: 1.5 } }}>
+                    <ViewAgendaIcon fontSize="small" />
+                    Semana
+                  </ToggleButton>
+                  <ToggleButton value="dia" sx={{ gap: 0.5, px: { xs: 1.25, sm: 1.5 } }}>
+                    <ViewDayIcon fontSize="small" />
+                    Dia
+                  </ToggleButton>
+                </ToggleButtonGroup>
+
+                {!isMobile && (
+                  <>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      startIcon={<AddIcon />}
+                      onClick={() => onAbrirNovoAgendamento(`${dataAtivaKey}T09:00`)}
+                    >
+                      Agendar
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="error"
+                      startIcon={<BlockIcon />}
+                      onClick={() => onAbrirNovoBloqueio(dataAtivaKey)}
+                    >
+                      Bloquear
+                    </Button>
+                  </>
+                )}
+              </Stack>
             </Stack>
 
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-              <Button
-                size="small"
-                variant="outlined"
-                color="error"
-                startIcon={<BlockIcon />}
-                onClick={() => onAbrirNovoBloqueio(toDateKey(dataRef))}
+            {/* Sub-barra contextual: Layout da Semana OU Zoom do Dia + Ações Mobile */}
+            {(modo === 'semana' || modo === 'dia' || isMobile) && (
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                justifyContent="space-between"
+                alignItems={{ xs: 'stretch', sm: 'center' }}
+                spacing={1}
+                sx={{ pt: 0.5, borderTop: '1px dashed #E2E8F0' }}
               >
-                Bloquear Horário
-              </Button>
-              <ToggleButtonGroup
-                size="small"
-                exclusive
-                color="primary"
-                value={modo}
-                onChange={(_e, v) => v && setModo(v)}
-              >
-                <ToggleButton value="mes">Mês</ToggleButton>
-                <ToggleButton value="semana">Semana</ToggleButton>
-              </ToggleButtonGroup>
-            </Stack>
+                {modo === 'semana' && (
+                  <Stack direction="row" alignItems="center" spacing={1} justifyContent="space-between">
+                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                      Formato da semana:
+                    </Typography>
+                    <ToggleButtonGroup
+                      size="small"
+                      exclusive
+                      color="primary"
+                      value={layoutSemanaEfetivo}
+                      onChange={(_e, v) => v && setLayoutSemanaPreferido(v)}
+                    >
+                      <ToggleButton value="vertical" sx={{ gap: 0.5, py: 0.4, px: 1.2 }}>
+                        <ViewAgendaIcon sx={{ fontSize: 16 }} />
+                        Vertical
+                      </ToggleButton>
+                      <ToggleButton value="grade" sx={{ gap: 0.5, py: 0.4, px: 1.2 }}>
+                        <CalendarViewWeekIcon sx={{ fontSize: 16 }} />
+                        Grade
+                      </ToggleButton>
+                    </ToggleButtonGroup>
+                  </Stack>
+                )}
+
+                {modo === 'dia' && (
+                  <Stack direction="row" alignItems="center" spacing={0.75} justifyContent="space-between">
+                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                      Zoom do dia:
+                    </Typography>
+                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                      <IconButton
+                        size="small"
+                        disabled={zoomDiaNivel <= 0}
+                        onClick={() => setZoomDiaNivel((z) => Math.max(0, z - 1))}
+                        sx={{ border: '1px solid #CBD5E1' }}
+                        aria-label="Diminuir zoom"
+                      >
+                        <ZoomOutIcon fontSize="small" />
+                      </IconButton>
+                      <Chip
+                        size="small"
+                        color="primary"
+                        variant="outlined"
+                        label={`${zoomConfig.rotulo} · ${zoomConfig.descricao}`}
+                        sx={{ fontWeight: 700, minWidth: 118 }}
+                      />
+                      <IconButton
+                        size="small"
+                        disabled={zoomDiaNivel >= NIVEIS_ZOOM_DIA.length - 1}
+                        onClick={() => setZoomDiaNivel((z) => Math.min(NIVEIS_ZOOM_DIA.length - 1, z + 1))}
+                        sx={{ border: '1px solid #CBD5E1' }}
+                        aria-label="Aumentar zoom"
+                      >
+                        <ZoomInIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
+                  </Stack>
+                )}
+
+                {modo === 'mes' && isMobile && (
+                  <Typography variant="caption" color="text.secondary">
+                    Toque em um dia para ver os detalhes abaixo ou dê <strong>Zoom no Dia</strong>.
+                  </Typography>
+                )}
+
+                {isMobile && modo !== 'mes' && (
+                  <Stack direction="row" spacing={1}>
+                    <Button
+                      fullWidth
+                      size="medium"
+                      variant="contained"
+                      startIcon={<AddIcon />}
+                      onClick={() => onAbrirNovoAgendamento(`${dataAtivaKey}T09:00`)}
+                    >
+                      Agendar
+                    </Button>
+                    <Button
+                      fullWidth
+                      size="medium"
+                      variant="outlined"
+                      color="error"
+                      startIcon={<BlockIcon />}
+                      onClick={() => onAbrirNovoBloqueio(dataAtivaKey)}
+                    >
+                      Bloquear
+                    </Button>
+                  </Stack>
+                )}
+              </Stack>
+            )}
           </Stack>
         </CardContent>
       </Card>
 
-      {/* VISÃO MENSAL */}
+      {/* ===================================================================== */}
+      {/* VISÃO MENSAL                                                          */}
+      {/* ===================================================================== */}
       {modo === 'mes' && (
-        <Card>
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-              borderBottom: '1px solid #E2E8F0',
-              bgcolor: '#F8FAFC'
-            }}
-          >
-            {DIAS_CABECALHO.map((dia) => (
-              <Box key={dia} sx={{ p: 1, textAlign: 'center', fontWeight: 700, fontSize: 13, color: '#475569' }}>
-                {dia}
-              </Box>
-            ))}
-          </Box>
-
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))'
-            }}
-          >
-            {diasMes.map((dia) => {
-              const key = toDateKey(dia);
-              const mesmoMes = dia.getMonth() === dataRef.getMonth();
-              const ehHoje = key === hojeKey;
-              const agsDia = obterAgendamentosDoDia(key);
-              const bloqsDia = obterBloqueiosDoDia(key);
-              const bloqueioDiaInteiro = bloqsDia.find((b) => b.diaInteiro);
-
-              return (
+        <Stack spacing={2}>
+          <Card>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                borderBottom: '1px solid #E2E8F0',
+                bgcolor: '#F8FAFC'
+              }}
+            >
+              {DIAS_CABECALHO.map((dia) => (
                 <Box
-                  key={key}
+                  key={dia}
                   sx={{
-                    minHeight: { xs: 92, md: 122 },
-                    p: 0.75,
-                    borderRight: '1px solid #E2E8F0',
-                    borderBottom: '1px solid #E2E8F0',
-                    bgcolor: bloqueioDiaInteiro
-                      ? `${bloqueioDiaInteiro.corHex}14`
-                      : ehHoje
-                      ? '#F0FDFA'
-                      : mesmoMes
-                      ? '#FFFFFF'
-                      : '#F8FAFC',
-                    opacity: mesmoMes ? 1 : 0.55,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 0.5
+                    py: { xs: 0.75, md: 1 },
+                    px: 0.5,
+                    textAlign: 'center',
+                    fontWeight: 700,
+                    fontSize: { xs: 11.5, md: 13 },
+                    color: '#475569'
                   }}
                 >
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
-                    <Typography
-                      variant="caption"
+                  {dia}
+                </Box>
+              ))}
+            </Box>
+
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(7, minmax(0, 1fr))'
+              }}
+            >
+              {diasMes.map((dia) => {
+                const key = toDateKey(dia);
+                const mesmoMes = dia.getMonth() === dataRef.getMonth();
+                const ehHoje = key === hojeKey;
+                const ehSelecionado = key === diaSelecionadoKey;
+                const agsDia = obterAgendamentosDoDia(key);
+                const bloqsDia = obterBloqueiosDoDia(key);
+                const bloqueioDiaInteiro = bloqsDia.find((b) => b.diaInteiro);
+
+                // LAYOUT MOBILE: Célula limpa e clicável (sem botões microscópicos "+" e "🚫")
+                if (isMobile) {
+                  return (
+                    <Box
+                      key={key}
+                      onClick={() => {
+                        if (ehSelecionado) {
+                          abrirZoomDia(dia);
+                        } else {
+                          setDiaSelecionadoKey(key);
+                        }
+                      }}
                       sx={{
-                        fontWeight: ehHoje ? 900 : 600,
-                        bgcolor: ehHoje ? 'primary.main' : 'transparent',
-                        color: ehHoje ? '#fff' : 'text.primary',
-                        px: ehHoje ? 0.8 : 0.3,
-                        py: 0.1,
-                        borderRadius: 1.5
+                        minHeight: 62,
+                        p: 0.5,
+                        cursor: 'pointer',
+                        borderRight: '1px solid #E2E8F0',
+                        borderBottom: '1px solid #E2E8F0',
+                        bgcolor: ehSelecionado
+                          ? '#CCFBF1'
+                          : bloqueioDiaInteiro
+                          ? `${bloqueioDiaInteiro.corHex}18`
+                          : ehHoje
+                          ? '#F0FDFA'
+                          : mesmoMes
+                          ? '#FFFFFF'
+                          : '#F8FAFC',
+                        outline: ehSelecionado ? '2px solid #0F766E' : 'none',
+                        outlineOffset: '-2px',
+                        opacity: mesmoMes ? 1 : 0.45,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        userSelect: 'none',
+                        WebkitTapHighlightColor: 'transparent'
                       }}
                     >
-                      {dia.getDate()}
-                    </Typography>
+                      <Box
+                        sx={{
+                          width: 26,
+                          height: 26,
+                          borderRadius: '50%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          bgcolor: ehHoje ? 'primary.main' : 'transparent',
+                          color: ehHoje ? '#FFFFFF' : 'text.primary',
+                          fontWeight: ehHoje || ehSelecionado ? 800 : 600,
+                          fontSize: 13
+                        }}
+                      >
+                        {dia.getDate()}
+                      </Box>
 
-                    <Stack direction="row" spacing={0.25}>
+                      {/* Indicadores visuais limpos (bolinhas coloridas + badge) */}
+                      <Stack
+                        direction="row"
+                        spacing={0.35}
+                        alignItems="center"
+                        justifyContent="center"
+                        flexWrap="wrap"
+                        sx={{ minHeight: 16, width: '100%' }}
+                      >
+                        {bloqsDia.length > 0 && (
+                          <Box
+                            sx={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: '2px',
+                              bgcolor: bloqsDia[0].corHex || '#DC2626'
+                            }}
+                          />
+                        )}
+                        {agsDia.slice(0, 3).map((ag) => (
+                          <Box
+                            key={ag.id}
+                            sx={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: '50%',
+                              bgcolor: getCorAgendamento(ag),
+                              opacity: ag.status.startsWith('cancelado') ? 0.35 : 1
+                            }}
+                          />
+                        ))}
+                        {agsDia.length > 3 && (
+                          <Typography sx={{ fontSize: 9.5, fontWeight: 800, color: '#0F766E', lineHeight: 1 }}>
+                            +{agsDia.length - 3}
+                          </Typography>
+                        )}
+                      </Stack>
+                    </Box>
+                  );
+                }
+
+                // LAYOUT DESKTOP: Células completas com botão de Zoom + ações confortáveis
+                return (
+                  <Box
+                    key={key}
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) {
+                        setDiaSelecionadoKey(key);
+                      }
+                    }}
+                    sx={{
+                      minHeight: 124,
+                      p: 0.75,
+                      borderRight: '1px solid #E2E8F0',
+                      borderBottom: '1px solid #E2E8F0',
+                      bgcolor: bloqueioDiaInteiro
+                        ? `${bloqueioDiaInteiro.corHex}14`
+                        : ehSelecionado
+                        ? '#F0FDFA'
+                        : ehHoje
+                        ? '#F0FDFA'
+                        : mesmoMes
+                        ? '#FFFFFF'
+                        : '#F8FAFC',
+                      outline: ehSelecionado ? '2px solid #0F766E' : 'none',
+                      outlineOffset: '-2px',
+                      opacity: mesmoMes ? 1 : 0.55,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 0.5
+                    }}
+                  >
+                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                      <Tooltip title="Dar zoom neste dia">
+                        <Button
+                          size="small"
+                          onClick={() => abrirZoomDia(dia)}
+                          sx={{
+                            minWidth: 28,
+                            px: 0.75,
+                            py: 0.15,
+                            borderRadius: 1.5,
+                            fontSize: 12.5,
+                            fontWeight: ehHoje ? 900 : 700,
+                            bgcolor: ehHoje ? 'primary.main' : 'transparent',
+                            color: ehHoje ? '#fff' : 'text.primary',
+                            '&:hover': {
+                              bgcolor: ehHoje ? 'primary.dark' : '#E2E8F0'
+                            }
+                          }}
+                        >
+                          {dia.getDate()}
+                        </Button>
+                      </Tooltip>
+
+                      <Stack direction="row" spacing={0.25}>
+                        <Tooltip title="Dar zoom neste dia">
+                          <IconButton
+                            size="small"
+                            sx={{ p: 0.35, color: '#64748B', '&:hover': { bgcolor: '#E2E8F0', color: '#0F172A' } }}
+                            onClick={() => abrirZoomDia(dia)}
+                          >
+                            <ZoomInIcon sx={{ fontSize: 16 }} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Bloquear este dia / horário">
+                          <IconButton
+                            size="small"
+                            sx={{ p: 0.35, color: '#94A3B8', '&:hover': { bgcolor: '#FEE2E2', color: '#DC2626' } }}
+                            onClick={() => onAbrirNovoBloqueio(key)}
+                          >
+                            <BlockIcon sx={{ fontSize: 16 }} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Novo agendamento neste dia">
+                          <IconButton
+                            size="small"
+                            sx={{ p: 0.35, color: '#0F766E', '&:hover': { bgcolor: '#CCFBF1' } }}
+                            onClick={() => onAbrirNovoAgendamento(`${key}T09:00`)}
+                          >
+                            <AddIcon sx={{ fontSize: 18 }} />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
+                    </Stack>
+
+                    {/* Bloqueios do dia */}
+                    {bloqsDia.map((b) => {
+                      const horaIni = formatarHora(b.dataHoraInicio);
+                      const horaFim = formatarHora(b.dataHoraFim);
+                      return (
+                        <Box
+                          key={b.id}
+                          onClick={() => setBloqSelecionado(b)}
+                          sx={{
+                            cursor: 'pointer',
+                            px: 0.75,
+                            py: 0.3,
+                            borderRadius: 1,
+                            color: '#FFFFFF',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                            background: `repeating-linear-gradient(45deg, ${b.corHex}, ${b.corHex} 6px, ${b.corHex}CC 6px, ${b.corHex}CC 12px)`
+                          }}
+                        >
+                          🚫 {b.diaInteiro ? `Dia inteiro: ${b.titulo}` : `${horaIni}-${horaFim} ${b.titulo}`}
+                        </Box>
+                      );
+                    })}
+
+                    {/* Agendamentos do dia */}
+                    {agsDia.map((ag) => {
+                      const cor = getCorAgendamento(ag);
+                      const cancelado = ag.status.startsWith('cancelado');
+                      const hora = formatarHora(ag.dataHoraInicio);
+                      return (
+                        <Box
+                          key={ag.id}
+                          onClick={() => setAgSelecionado(ag)}
+                          sx={{
+                            cursor: 'pointer',
+                            px: 0.75,
+                            py: 0.3,
+                            borderRadius: 1,
+                            bgcolor: cor,
+                            color: '#FFFFFF',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            opacity: cancelado ? 0.45 : 1,
+                            textDecoration: cancelado ? 'line-through' : 'none',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          {hora} {ag.formatoAtendimento === 'online' ? '💻 ' : ''}
+                          {ag.tipoAtendimento === 'retorno' ? '🔄 ' : ag.grupoRecorrenciaId ? '🔁 ' : ''}
+                          {ag.cliente?.nome || 'Cliente'}
+                        </Box>
+                      );
+                    })}
+                  </Box>
+                );
+              })}
+            </Box>
+          </Card>
+
+          {/* PAINEL DO DIA SELECIONADO (Substitui botões minúsculos no Mobile com botões grandes e fáceis de tocar) */}
+          {isMobile && (
+            <Card sx={{ borderTop: '4px solid #0F766E' }}>
+              <CardContent sx={{ p: 2 }}>
+                <Stack spacing={1.5}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                    <Box>
+                      <Typography variant="subtitle1" fontWeight={800} sx={{ textTransform: 'capitalize' }}>
+                        {diaSelecionadoDate.toLocaleDateString('pt-BR', {
+                          weekday: 'long',
+                          day: '2-digit',
+                          month: 'long'
+                        })}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {agsDiaSelecionado.length} agendamento(s)
+                        {bloqsDiaSelecionado.length > 0 ? ` · ${bloqsDiaSelecionado.length} bloqueio(s)` : ''}
+                      </Typography>
+                    </Box>
+
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<ZoomInIcon />}
+                      onClick={() => abrirZoomDia(diaSelecionadoKey)}
+                      sx={{ flexShrink: 0, fontWeight: 700 }}
+                    >
+                      Zoom
+                    </Button>
+                  </Stack>
+
+                  {/* Botões grandes de ação para o dia selecionado */}
+                  <Stack direction="row" spacing={1}>
+                    <Button
+                      fullWidth
+                      size="medium"
+                      variant="contained"
+                      startIcon={<AddIcon />}
+                      onClick={() => onAbrirNovoAgendamento(`${diaSelecionadoKey}T09:00`)}
+                      sx={{ py: 1 }}
+                    >
+                      Agendar
+                    </Button>
+                    <Button
+                      fullWidth
+                      size="medium"
+                      variant="outlined"
+                      color="error"
+                      startIcon={<BlockIcon />}
+                      onClick={() => onAbrirNovoBloqueio(diaSelecionadoKey)}
+                      sx={{ py: 1 }}
+                    >
+                      Bloquear
+                    </Button>
+                  </Stack>
+
+                  <Divider />
+
+                  {bloqsDiaSelecionado.length === 0 && agsDiaSelecionado.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ py: 1.5 }}>
+                      Agenda livre neste dia. Toque em <strong>Agendar</strong> ou <strong>Zoom</strong> para escolher um horário.
+                    </Typography>
+                  ) : (
+                    <Stack spacing={1}>
+                      {bloqsDiaSelecionado.map((b) => renderCartaoBloqueioDetalhado(b))}
+                      {agsDiaSelecionado.map((ag) => renderCartaoAgendamentoDetalhado(ag))}
+                    </Stack>
+                  )}
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+        </Stack>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VISÃO SEMANAL — LAYOUT VERTICAL (Padrão no Mobile, opcional Desktop)  */}
+      {/* ===================================================================== */}
+      {modo === 'semana' && layoutSemanaEfetivo === 'vertical' && (
+        <Stack spacing={1.5}>
+          {diasSemana.map((d) => {
+            const key = toDateKey(d);
+            const ehHoje = key === hojeKey;
+            const agsDia = obterAgendamentosDoDia(key);
+            const bloqsDia = obterBloqueiosDoDia(key);
+            const totalItens = agsDia.length + bloqsDia.length;
+
+            return (
+              <Card
+                key={key}
+                sx={{
+                  border: ehHoje ? '2px solid #0F766E' : '1px solid #E2E8F0',
+                  overflow: 'hidden'
+                }}
+              >
+                {/* Cabeçalho do Dia na Semana Vertical */}
+                <Box
+                  sx={{
+                    px: 1.75,
+                    py: 1.25,
+                    bgcolor: ehHoje ? '#F0FDFA' : '#F8FAFC',
+                    borderBottom: totalItens > 0 ? '1px solid #E2E8F0' : 'none'
+                  }}
+                >
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    justifyContent="space-between"
+                    alignItems={{ xs: 'stretch', sm: 'center' }}
+                    spacing={1}
+                  >
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      spacing={1}
+                      onClick={() => abrirZoomDia(d)}
+                      sx={{ cursor: 'pointer' }}
+                    >
+                      <Box
+                        sx={{
+                          minWidth: 42,
+                          height: 42,
+                          borderRadius: 2,
+                          bgcolor: ehHoje ? 'primary.main' : '#FFFFFF',
+                          color: ehHoje ? '#FFFFFF' : 'text.primary',
+                          border: ehHoje ? 'none' : '1px solid #CBD5E1',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          lineHeight: 1.1
+                        }}
+                      >
+                        <Typography variant="caption" sx={{ fontSize: 10, fontWeight: 700, opacity: 0.85 }}>
+                          {DIAS_CABECALHO[d.getDay()]}
+                        </Typography>
+                        <Typography variant="subtitle2" fontWeight={800}>
+                          {String(d.getDate()).padStart(2, '0')}
+                        </Typography>
+                      </Box>
+
+                      <Box>
+                        <Stack direction="row" alignItems="center" spacing={0.75}>
+                          <Typography variant="subtitle1" fontWeight={800}>
+                            {DIAS_SEMANA_COMPLETO[d.getDay()]}
+                          </Typography>
+                          {ehHoje && <Chip size="small" color="primary" label="Hoje" sx={{ height: 20, fontSize: 10.5 }} />}
+                        </Stack>
+                        <Typography variant="caption" color="text.secondary">
+                          {d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })} ·{' '}
+                          {agsDia.length > 0 ? `${agsDia.length} agendamento(s)` : 'Sem agendamentos'}
+                          {bloqsDia.length > 0 ? ` · ${bloqsDia.length} bloqueio(s)` : ''}
+                        </Typography>
+                      </Box>
+                    </Stack>
+
+                    {/* Botões grandes e acessíveis para o dia */}
+                    <Stack direction="row" spacing={0.75} alignItems="center">
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<ZoomInIcon />}
+                        onClick={() => abrirZoomDia(d)}
+                        sx={{ flex: { xs: 1, sm: 'initial' } }}
+                      >
+                        Zoom
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        startIcon={<AddIcon />}
+                        onClick={() => onAbrirNovoAgendamento(`${key}T09:00`)}
+                        sx={{ flex: { xs: 1, sm: 'initial' } }}
+                      >
+                        Agendar
+                      </Button>
                       <Tooltip title="Bloquear este dia / horário">
                         <IconButton
                           size="small"
-                          sx={{ p: 0.25 }}
+                          color="error"
                           onClick={() => onAbrirNovoBloqueio(key)}
+                          sx={{ border: '1px solid #FECACA', borderRadius: 1.5, width: 34, height: 34 }}
                         >
-                          <BlockIcon sx={{ fontSize: 14, color: '#94A3B8' }} />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Novo agendamento neste dia">
-                        <IconButton
-                          size="small"
-                          sx={{ p: 0.25 }}
-                          onClick={() => onAbrirNovoAgendamento(`${key}T09:00`)}
-                        >
-                          <AddIcon sx={{ fontSize: 15, color: '#0F766E' }} />
+                          <BlockIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
                     </Stack>
                   </Stack>
-
-                  {/* Bloqueios do dia */}
-                  {bloqsDia.map((b) => {
-                    const horaIni = new Date(b.dataHoraInicio).toLocaleTimeString('pt-BR', {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    });
-                    const horaFim = new Date(b.dataHoraFim).toLocaleTimeString('pt-BR', {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    });
-                    return (
-                      <Box
-                        key={b.id}
-                        onClick={() => setBloqSelecionado(b)}
-                        sx={{
-                          cursor: 'pointer',
-                          px: 0.75,
-                          py: 0.3,
-                          borderRadius: 1,
-                          color: '#FFFFFF',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          background: `repeating-linear-gradient(45deg, ${b.corHex}, ${b.corHex} 6px, ${b.corHex}CC 6px, ${b.corHex}CC 12px)`
-                        }}
-                      >
-                        🚫 {b.diaInteiro ? `Dia inteiro: ${b.titulo}` : `${horaIni}-${horaFim} ${b.titulo}`}
-                      </Box>
-                    );
-                  })}
-
-                  {/* Agendamentos do dia */}
-                  {agsDia.map((ag) => {
-                    const cor = getCorAgendamento(ag);
-                    const cancelado = ag.status.startsWith('cancelado');
-                    const hora = new Date(ag.dataHoraInicio).toLocaleTimeString('pt-BR', {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    });
-                    return (
-                      <Box
-                        key={ag.id}
-                        onClick={() => setAgSelecionado(ag)}
-                        sx={{
-                          cursor: 'pointer',
-                          px: 0.75,
-                          py: 0.3,
-                          borderRadius: 1,
-                          bgcolor: cor,
-                          color: '#FFFFFF',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          opacity: cancelado ? 0.45 : 1,
-                          textDecoration: cancelado ? 'line-through' : 'none',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        {hora} {ag.formatoAtendimento === 'online' ? '💻 ' : ''}
-                        {ag.tipoAtendimento === 'retorno' ? '🔄 ' : ag.grupoRecorrenciaId ? '🔁 ' : ''}
-                        {ag.cliente?.nome || 'Cliente'}
-                      </Box>
-                    );
-                  })}
                 </Box>
-              );
-            })}
-          </Box>
-        </Card>
+
+                {/* Lista de compromissos do dia */}
+                {totalItens > 0 && (
+                  <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                    <Stack spacing={1}>
+                      {bloqsDia.map((b) => renderCartaoBloqueioDetalhado(b))}
+                      {agsDia.map((ag) => renderCartaoAgendamentoDetalhado(ag))}
+                    </Stack>
+                  </CardContent>
+                )}
+              </Card>
+            );
+          })}
+        </Stack>
       )}
 
-      {/* VISÃO SEMANAL POR HORA */}
-      {modo === 'semana' && (
+      {/* ===================================================================== */}
+      {/* VISÃO SEMANAL — LAYOUT GRADE (7 colunas por hora)                     */}
+      {/* ===================================================================== */}
+      {modo === 'semana' && layoutSemanaEfetivo === 'grade' && (
         <Card sx={{ overflowX: 'auto' }}>
           <Box sx={{ minWidth: 780 }}>
-            {/* Cabeçalho da Semana */}
+            {/* Cabeçalho da Semana (clique no dia para dar Zoom) */}
             <Box
               sx={{
                 display: 'grid',
@@ -379,22 +1132,29 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
                 const key = toDateKey(d);
                 const ehHoje = key === hojeKey;
                 return (
-                  <Box
-                    key={key}
-                    sx={{
-                      p: 1,
-                      textAlign: 'center',
-                      borderLeft: '1px solid #E2E8F0',
-                      bgcolor: ehHoje ? '#F0FDFA' : 'transparent'
-                    }}
-                  >
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {DIAS_CABECALHO[d.getDay()]}
-                    </Typography>
-                    <Typography variant="subtitle2" fontWeight={800} color={ehHoje ? 'primary.main' : 'text.primary'}>
-                      {d.getDate()}/{d.getMonth() + 1}
-                    </Typography>
-                  </Box>
+                  <Tooltip title="Clique para dar zoom neste dia" key={key}>
+                    <Box
+                      onClick={() => abrirZoomDia(d)}
+                      sx={{
+                        p: 1,
+                        textAlign: 'center',
+                        cursor: 'pointer',
+                        borderLeft: '1px solid #E2E8F0',
+                        bgcolor: ehHoje ? '#F0FDFA' : 'transparent',
+                        '&:hover': { bgcolor: '#E2E8F0' }
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {DIAS_CABECALHO[d.getDay()]}
+                      </Typography>
+                      <Stack direction="row" justifyContent="center" alignItems="center" spacing={0.3}>
+                        <Typography variant="subtitle2" fontWeight={800} color={ehHoje ? 'primary.main' : 'text.primary'}>
+                          {d.getDate()}/{d.getMonth() + 1}
+                        </Typography>
+                        <ZoomInIcon sx={{ fontSize: 13, color: '#64748B' }} />
+                      </Stack>
+                    </Box>
+                  </Tooltip>
                 );
               })}
             </Box>
@@ -507,10 +1267,7 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
                       {agsHora.map((ag) => {
                         const cor = getCorAgendamento(ag);
                         const cancelado = ag.status.startsWith('cancelado');
-                        const hStr = new Date(ag.dataHoraInicio).toLocaleTimeString('pt-BR', {
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        });
+                        const hStr = formatarHora(ag.dataHoraInicio);
                         return (
                           <Box
                             key={ag.id}
@@ -544,6 +1301,263 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
             ))}
           </Box>
         </Card>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VISÃO DIA — ZOOM NO DIA (Linha do tempo detalhada + seletor semanal)  */}
+      {/* ===================================================================== */}
+      {modo === 'dia' && (
+        <Stack spacing={1.5}>
+          {/* Faixa rápida com os 7 dias da semana para alternar o dia com 1 toque */}
+          <Card>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+                p: 0.75,
+                gap: 0.5,
+                bgcolor: '#F8FAFC'
+              }}
+            >
+              {diasSemana.map((d) => {
+                const key = toDateKey(d);
+                const ativo = key === diaZoomKey;
+                const ehHoje = key === hojeKey;
+                const qtdAgs = obterAgendamentosDoDia(key).length;
+                const temBloq = obterBloqueiosDoDia(key).length > 0;
+
+                return (
+                  <Box
+                    key={key}
+                    onClick={() => {
+                      setDataRef(d);
+                      setDiaSelecionadoKey(key);
+                    }}
+                    sx={{
+                      cursor: 'pointer',
+                      py: 0.75,
+                      px: 0.25,
+                      borderRadius: 2,
+                      textAlign: 'center',
+                      bgcolor: ativo ? 'primary.main' : ehHoje ? '#CCFBF1' : '#FFFFFF',
+                      color: ativo ? '#FFFFFF' : 'text.primary',
+                      border: ativo ? '1px solid #0F766E' : '1px solid #E2E8F0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 0.25,
+                      userSelect: 'none',
+                      WebkitTapHighlightColor: 'transparent'
+                    }}
+                  >
+                    <Typography sx={{ fontSize: 10.5, fontWeight: 700, opacity: ativo ? 0.9 : 0.7 }}>
+                      {DIAS_CABECALHO[d.getDay()]}
+                    </Typography>
+                    <Typography sx={{ fontSize: 14, fontWeight: 800, lineHeight: 1.1 }}>
+                      {d.getDate()}
+                    </Typography>
+                    <Stack direction="row" spacing={0.35} sx={{ minHeight: 7, alignItems: 'center' }}>
+                      {qtdAgs > 0 && (
+                        <Box
+                          sx={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: '50%',
+                            bgcolor: ativo ? '#FFFFFF' : '#0F766E'
+                          }}
+                        />
+                      )}
+                      {temBloq && (
+                        <Box
+                          sx={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: '2px',
+                            bgcolor: ativo ? '#FCA5A5' : '#DC2626'
+                          }}
+                        />
+                      )}
+                    </Stack>
+                  </Box>
+                );
+              })}
+            </Box>
+          </Card>
+
+          {/* Bloqueios de Dia Inteiro */}
+          {bloqsDiaZoom.some((b) => b.diaInteiro) && (
+            <Stack spacing={0.75}>
+              {bloqsDiaZoom
+                .filter((b) => b.diaInteiro)
+                .map((b) => renderCartaoBloqueioDetalhado(b))}
+            </Stack>
+          )}
+
+          {/* Grade Horária com Zoom */}
+          <Card sx={{ overflow: 'hidden' }}>
+            <Box
+              sx={{
+                px: 2,
+                py: 1.25,
+                bgcolor: '#F8FAFC',
+                borderBottom: '1px solid #E2E8F0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 1
+              }}
+            >
+              <Typography variant="subtitle2" fontWeight={700} color="text.secondary">
+                {agsDiaZoom.length} agendamento(s) · Toque em qualquer horário para agendar
+              </Typography>
+              <Stack direction="row" spacing={0.75}>
+                <Chip
+                  size="small"
+                  variant={zoomDiaNivel === 0 ? 'filled' : 'outlined'}
+                  color={zoomDiaNivel === 0 ? 'primary' : 'default'}
+                  label="100%"
+                  onClick={() => setZoomDiaNivel(0)}
+                />
+                <Chip
+                  size="small"
+                  variant={zoomDiaNivel === 1 ? 'filled' : 'outlined'}
+                  color={zoomDiaNivel === 1 ? 'primary' : 'default'}
+                  label="150%"
+                  onClick={() => setZoomDiaNivel(1)}
+                />
+                <Chip
+                  size="small"
+                  variant={zoomDiaNivel === 2 ? 'filled' : 'outlined'}
+                  color={zoomDiaNivel === 2 ? 'primary' : 'default'}
+                  label="200%"
+                  onClick={() => setZoomDiaNivel(2)}
+                />
+              </Stack>
+            </Box>
+
+            {horasDiaZoom.map((hora) => {
+              const horaStr = `${String(hora).padStart(2, '0')}:00`;
+              const ehHoraAtual = diaZoomKey === hojeKey && hora === horaAtual;
+
+              const agsHora = agsDiaZoom.filter((a) => new Date(a.dataHoraInicio).getHours() === hora);
+              const bloqsHora = bloqsDiaZoom.filter((b) => {
+                if (b.diaInteiro) return false;
+                const hIni = new Date(b.dataHoraInicio).getHours();
+                const hFim = new Date(b.dataHoraFim).getHours();
+                const mFim = new Date(b.dataHoraFim).getMinutes();
+                return hora >= hIni && (hora < hFim || (hora === hFim && mFim > 0));
+              });
+
+              return (
+                <Box
+                  key={hora}
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '62px 1fr', sm: '78px 1fr' },
+                    minHeight: zoomConfig.alturaPx,
+                    borderBottom: '1px solid #E2E8F0',
+                    bgcolor: ehHoraAtual ? '#F0FDFA' : '#FFFFFF',
+                    position: 'relative'
+                  }}
+                >
+                  {/* Coluna da Hora */}
+                  <Box
+                    sx={{
+                      p: 1,
+                      borderRight: '1px solid #E2E8F0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-end',
+                      justifyContent: 'space-between',
+                      bgcolor: ehHoraAtual ? '#CCFBF1' : '#F8FAFC'
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontWeight: ehHoraAtual ? 900 : 700,
+                        color: ehHoraAtual ? '#0F766E' : '#475569',
+                        fontSize: zoomDiaNivel >= 2 ? 13 : 12
+                      }}
+                    >
+                      {horaStr}
+                    </Typography>
+                    {ehHoraAtual && (
+                      <Chip
+                        size="small"
+                        color="primary"
+                        label="Agora"
+                        sx={{ height: 18, fontSize: 9.5, '& .MuiChip-label': { px: 0.6 } }}
+                      />
+                    )}
+                    {zoomDiaNivel >= 1 && !ehHoraAtual && (
+                      <Typography variant="caption" sx={{ fontSize: 10, color: '#94A3B8' }}>
+                        {String(hora).padStart(2, '0')}:30
+                      </Typography>
+                    )}
+                  </Box>
+
+                  {/* Área dos compromissos + ação rápida na hora */}
+                  <Box
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) {
+                        onAbrirNovoAgendamento(`${diaZoomKey}T${horaStr}`);
+                      }
+                    }}
+                    sx={{
+                      p: zoomDiaNivel === 0 ? 0.75 : 1.15,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: agsHora.length === 0 && bloqsHora.length === 0 ? 'center' : 'flex-start',
+                      gap: 0.85,
+                      backgroundImage:
+                        zoomDiaNivel >= 1
+                          ? 'linear-gradient(to bottom, transparent 49.5%, #F1F5F9 49.5%, #F1F5F9 50.5%, transparent 50.5%)'
+                          : 'none',
+                      '&:hover': { bgcolor: 'rgba(15, 118, 110, 0.03)' }
+                    }}
+                  >
+                    {bloqsHora.map((b) => renderCartaoBloqueioDetalhado(b))}
+
+                    {agsHora.map((ag) => renderCartaoAgendamentoDetalhado(ag, zoomDiaNivel === 0))}
+
+                    {agsHora.length === 0 && bloqsHora.length === 0 ? (
+                      <Stack
+                        direction="row"
+                        alignItems="center"
+                        justifyContent="space-between"
+                        onClick={() => onAbrirNovoAgendamento(`${diaZoomKey}T${horaStr}`)}
+                        sx={{ color: '#94A3B8', px: 0.5 }}
+                      >
+                        <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+                          Horário livre — toque para agendar às {horaStr}
+                        </Typography>
+                        <AddIcon sx={{ fontSize: 18, color: '#0F766E', opacity: 0.65 }} />
+                      </Stack>
+                    ) : (
+                      <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <Button
+                          size="small"
+                          variant="text"
+                          startIcon={<AddIcon />}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAbrirNovoAgendamento(`${diaZoomKey}T${horaStr}`);
+                          }}
+                          sx={{ py: 0.1, fontSize: 11.5 }}
+                        >
+                          Encaixar às {horaStr}
+                        </Button>
+                      </Box>
+                    )}
+                  </Box>
+                </Box>
+              );
+            })}
+          </Card>
+        </Stack>
       )}
 
       {/* MODAL DETALHE DO AGENDAMENTO (Com troca rápida de cor + WhatsApp) */}
@@ -646,8 +1660,8 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
                               setAgSelecionado({ ...agSelecionado, corHex: c.hex });
                             }}
                             sx={{
-                              width: 26,
-                              height: 26,
+                              width: 28,
+                              height: 28,
                               borderRadius: '50%',
                               bgcolor: c.hex,
                               cursor: 'pointer',
