@@ -1,6 +1,12 @@
 import { apiFetch } from '../config/apiConfig';
 import { OfflineSyncService } from './offlineSyncService';
 
+export interface HorarioDiaConfig {
+  ativo: boolean;
+  inicio: string;
+  fim: string;
+}
+
 export interface ProprietarioConfig {
   id: string;
   tipoPessoa: 'PF' | 'PJ';
@@ -14,6 +20,7 @@ export interface ProprietarioConfig {
   valorAtendimentoPadrao?: string | number;
   intervaloEntreSessoesMin: number;
   antecedenciaCancelamentoHoras: number;
+  horarioFuncionamento?: Record<string, HorarioDiaConfig>;
   permitirAgendamentoPublico: boolean;
   sobreTitulo?: string | null;
   sobreBio?: string | null;
@@ -443,6 +450,27 @@ export class AgendaService {
         body: JSON.stringify(payload)
       }
     );
+  }
+
+  public static async reagendarAgendamento(
+    id: string,
+    payload: {
+      dataHoraInicio?: string;
+      dataHoraFim?: string;
+      idProfissional?: string | null;
+      formatoAtendimento?: 'presencial' | 'online';
+      tipoComunicador?: string | null;
+      linkReuniao?: string | null;
+      valorCobrado?: number;
+      corHex?: string;
+      observacoes?: string | null;
+    }
+  ): Promise<AgendamentoItem> {
+    const res = await apiFetch<{ agendamento: AgendamentoItem }>(`/api/agendamentos/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    return res.agendamento;
   }
 
   public static async atualizarStatusAgendamento(

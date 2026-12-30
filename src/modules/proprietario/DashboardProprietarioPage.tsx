@@ -68,6 +68,7 @@ import {
 import { RelatorioMensalView } from './RelatorioMensalView';
 import { ListaEsperaView } from './ListaEsperaView';
 import { IntegracaoCalendarioCard } from './IntegracaoCalendarioCard';
+import { HorariosFuncionamentoCard } from './HorariosFuncionamentoCard';
 
 const DIAS_SEMANA_OPTS = [
   { valor: 0, label: 'Dom' },
@@ -200,6 +201,17 @@ export const DashboardProprietarioPage: React.FC = () => {
 
   // Dialog Novo Profissional (Multi-Agendas PJ)
   const [modalProfissional, setModalProfissional] = useState(false);
+
+  // Dialog Reagendar / Editar Agendamento
+  const [agEditando, setAgEditando] = useState<AgendamentoItem | null>(null);
+  const [editInicio, setEditInicio] = useState('');
+  const [editFim, setEditFim] = useState('');
+  const [editFormato, setEditFormato] = useState<'presencial' | 'online'>('presencial');
+  const [editComunicador, setEditComunicador] = useState('google_meet');
+  const [editLink, setEditLink] = useState('');
+  const [editValor, setEditValor] = useState('');
+  const [editObs, setEditObs] = useState('');
+  const [editSalvando, setEditSalvando] = useState(false);
   const [profNome, setProfNome] = useState('');
   const [profEspecialidade, setProfEspecialidade] = useState('');
   const [profWhatsapp, setProfWhatsapp] = useState('');
@@ -495,6 +507,49 @@ export const DashboardProprietarioPage: React.FC = () => {
       await carregarDados();
     } catch (err: any) {
       setAviso({ tipo: 'error', texto: err?.message || 'Erro ao alterar cor.' });
+    }
+  };
+
+  const abrirModalEditarAgendamento = (ag: AgendamentoItem) => {
+    setAgEditando(ag);
+    setEditInicio(formatarIsoLocal(new Date(ag.dataHoraInicio)));
+    setEditFim(formatarIsoLocal(new Date(ag.dataHoraFim)));
+    setEditFormato(ag.formatoAtendimento || 'presencial');
+    setEditComunicador(ag.tipoComunicador || config?.tipoComunicadorPadrao || 'google_meet');
+    setEditLink(ag.linkReuniao || config?.linkReuniaoPadrao || '');
+    setEditValor(String(Number(ag.valorCobrado || 0)));
+    setEditObs(ag.observacoes || '');
+  };
+
+  const editDuracaoCalculadaMin = calcularDuracaoMinutos(editInicio, editFim);
+
+  const handleSalvarEdicaoAgendamento = async () => {
+    if (!agEditando) return;
+    if (!editInicio || !editFim || editDuracaoCalculadaMin === null || editDuracaoCalculadaMin <= 0) {
+      setAviso({ tipo: 'error', texto: 'A data e hora final deve ser posterior ao início.' });
+      return;
+    }
+    setEditSalvando(true);
+    try {
+      await AgendaService.reagendarAgendamento(agEditando.id, {
+        dataHoraInicio: new Date(editInicio).toISOString(),
+        dataHoraFim: new Date(editFim).toISOString(),
+        formatoAtendimento: editFormato,
+        tipoComunicador: editFormato === 'online' ? editComunicador : null,
+        linkReuniao: editFormato === 'online' ? editLink || null : null,
+        valorCobrado: agEditando.tipoAtendimento === 'individual' ? Number(editValor || 0) : undefined,
+        observacoes: editObs || null
+      });
+      setAgEditando(null);
+      setAviso({
+        tipo: 'success',
+        texto: '✅ Agendamento reagendado/atualizado! Você já pode enviar o novo horário ao cliente pelo WhatsApp.'
+      });
+      await carregarDados();
+    } catch (err: any) {
+      setAviso({ tipo: 'error', texto: err?.message || 'Erro ao reagendar agendamento.' });
+    } finally {
+      setEditSalvando(false);
     }
   };
 
@@ -962,6 +1017,7 @@ export const DashboardProprietarioPage: React.FC = () => {
               onAlterarCorAgendamento={handleAlterarCorAgendamento}
               onCancelarSerieRecorrente={handleCancelarSerieRecorrente}
               onAgendarRetorno={handleAbrirRetornoDeAgendamento}
+              onEditarAgendamento={abrirModalEditarAgendamento}
               onRemoverBloqueio={handleRemoverBloqueio}
             />
           ) : agendamentosFiltrados.length === 0 && bloqueiosFiltrados.length === 0 ? (
@@ -1090,6 +1146,15 @@ export const DashboardProprietarioPage: React.FC = () => {
                                 onClick={() => handleAbrirRetornoDeAgendamento(ag)}
                               >
                                 Retorno
+                              </Button>
+                            )}
+                            {!cancelado && (
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                onClick={() => abrirModalEditarAgendamento(ag)}
+                              >
+                                Reagendar
                               </Button>
                             )}
                             {!cancelado && ag.status !== 'concluido' && (
@@ -1529,6 +1594,16 @@ export const DashboardProprietarioPage: React.FC = () => {
               </Card>
             )}
           </Grid>
+
+          {config && (
+            <Grid item xs={12}>
+              <HorariosFuncionamentoCard
+                config={config}
+                onAtualizarConfigLocal={(nova) => setConfig(nova)}
+                onAviso={setAviso}
+              />
+            </Grid>
+          )}
 
           {config && (
             <Grid item xs={12}>
@@ -2438,6 +2513,147 @@ export const DashboardProprietarioPage: React.FC = () => {
             Criar Agenda do Profissional
           </Button>
         </DialogActions>
+      </Dialog>
+
+      {/* MODAL REAGENDAR / EDITAR AGENDAMENTO */}
+      <Dialog open={Boolean(agEditando)} onClose={() => setAgEditando(null)} fullWidth maxWidth="sm">
+        {agEditando && (
+          <>
+            <DialogTitle>✏️ Reagendar / Editar — {agEditando.cliente?.nome || 'Cliente'}</DialogTitle>
+            <DialogContent>
+              <Stack spacing={2} sx={{ mt: 1 }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                  <TextField
+                    label="Nova Data e Hora Início"
+                    type="datetime-local"
+                    InputLabelProps={{ shrink: true }}
+                    fullWidth
+                    value={editInicio}
+                    onChange={(e) => {
+                      const novoIni = e.target.value;
+                      const duracaoAtual =
+                        editDuracaoCalculadaMin && editDuracaoCalculadaMin > 0
+                          ? editDuracaoCalculadaMin
+                          : obterDuracaoPadraoMin(agEditando.idServico || '');
+                      setEditInicio(novoIni);
+                      if (novoIni) {
+                        setEditFim(somarMinutosIsoLocal(novoIni, duracaoAtual));
+                      }
+                    }}
+                  />
+                  <TextField
+                    label="Nova Data e Hora Fim"
+                    type="datetime-local"
+                    InputLabelProps={{ shrink: true }}
+                    inputProps={{ min: editInicio || undefined }}
+                    fullWidth
+                    value={editFim}
+                    error={Boolean(editInicio && editFim && (editDuracaoCalculadaMin ?? 0) <= 0)}
+                    helperText={
+                      editInicio && editFim && (editDuracaoCalculadaMin ?? 0) <= 0
+                        ? 'Horário final deve ser maior que o início.'
+                        : undefined
+                    }
+                    onChange={(e) => setEditFim(e.target.value)}
+                  />
+                </Stack>
+
+                <Stack direction="row" spacing={0.6} flexWrap="wrap" useFlexGap alignItems="center">
+                  <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ mr: 0.5 }}>
+                    Duração:
+                  </Typography>
+                  {DURACOES_RAPIDAS_MIN.map((min) => (
+                    <Chip
+                      key={min}
+                      size="small"
+                      label={formatarDuracaoMinutos(min)}
+                      color={editDuracaoCalculadaMin === min ? 'primary' : 'default'}
+                      variant={editDuracaoCalculadaMin === min ? 'filled' : 'outlined'}
+                      onClick={() => editInicio && setEditFim(somarMinutosIsoLocal(editInicio, min))}
+                    />
+                  ))}
+                </Stack>
+
+                <ToggleButtonGroup
+                  exclusive
+                  fullWidth
+                  size="small"
+                  color="secondary"
+                  value={editFormato}
+                  onChange={(_e, val) => val && setEditFormato(val)}
+                >
+                  <ToggleButton value="presencial">🏢 Presencial</ToggleButton>
+                  <ToggleButton value="online">💻 Online</ToggleButton>
+                </ToggleButtonGroup>
+
+                {editFormato === 'online' && (
+                  <Stack spacing={1.5}>
+                    <TextField
+                      select
+                      label="Comunicador Online"
+                      fullWidth
+                      value={editComunicador}
+                      onChange={(e) => setEditComunicador(e.target.value)}
+                    >
+                      {COMUNICADORES_ONLINE.map((c) => (
+                        <MenuItem key={c.valor} value={c.valor}>
+                          {c.label}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField
+                      label="Link da Sala Online"
+                      fullWidth
+                      value={editLink}
+                      onChange={(e) => {
+                        const url = e.target.value;
+                        setEditLink(url);
+                        const det = detectarComunicadorPorUrl(url);
+                        if (det) setEditComunicador(det);
+                      }}
+                    />
+                  </Stack>
+                )}
+
+                {agEditando.tipoAtendimento === 'individual' && (
+                  <TextField
+                    label="Valor do Atendimento (R$)"
+                    type="number"
+                    fullWidth
+                    inputProps={{ min: 0, step: 0.01 }}
+                    value={editValor}
+                    onChange={(e) => setEditValor(e.target.value)}
+                  />
+                )}
+
+                <TextField
+                  label="Observações"
+                  fullWidth
+                  multiline
+                  rows={2}
+                  value={editObs}
+                  onChange={(e) => setEditObs(e.target.value)}
+                />
+              </Stack>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setAgEditando(null)}>Cancelar</Button>
+              <Button
+                variant="contained"
+                disabled={
+                  editSalvando ||
+                  !editInicio ||
+                  !editFim ||
+                  editDuracaoCalculadaMin === null ||
+                  editDuracaoCalculadaMin <= 0
+                }
+                onClick={handleSalvarEdicaoAgendamento}
+              >
+                {editSalvando ? 'Salvando...' : 'Salvar Novo Horário'}
+              </Button>
+            </DialogActions>
+          </>
+        )}
       </Dialog>
 
       {/* MODAL NOVO / EDITAR SERVIÇO */}

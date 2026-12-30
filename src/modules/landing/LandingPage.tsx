@@ -13,9 +13,12 @@ import {
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import ConfirmationNumberIcon from '@mui/icons-material/ConfirmationNumber';
 import WifiOffIcon from '@mui/icons-material/WifiOff';
-import EventBusyIcon from '@mui/icons-material/EventBusy';
-import BusinessCenterIcon from '@mui/icons-material/BusinessCenter';
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';
+import GroupsIcon from '@mui/icons-material/Groups';
 import BoltIcon from '@mui/icons-material/Bolt';
+import ZoomInIcon from '@mui/icons-material/ZoomIn';
+import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
+import VideocamIcon from '@mui/icons-material/Videocam';
 import { useNavigate } from 'react-router-dom';
 import { PUBLIC_DOMAIN } from '../../config/apiConfig';
 
@@ -24,40 +27,58 @@ export const LandingPage: React.FC = () => {
 
   const recursos = [
     {
-      icone: <ConfirmationNumberIcon color="primary" fontSize="large" />,
-      titulo: 'Atendimento Individual ou por Pacotes',
+      icone: <ZoomInIcon color="primary" fontSize="large" />,
+      titulo: 'Calendário Mobile com Zoom & 15/30/60 min',
       texto:
-        'Controle sessões avulsas e pacotes (4, 8, 10 sessões) com baixa automática de créditos, barra de progresso e alerta de renovação.'
+        'Visualização vertical da semana no celular, Zoom no Dia (100% a 200%), horários quebrados (09:30, 10:15), início/fim livres, bloqueios e reagendamento em 1 clique.'
     },
     {
       icone: <WhatsAppIcon sx={{ color: '#16A34A' }} fontSize="large" />,
-      titulo: 'WhatsApp Manual (0% Risco de Bloqueio)',
+      titulo: 'WhatsApp Híbrido + Confirmação em 1 Toque',
       texto:
-        'Envie confirmações e lembretes com 1 clique pelo seu WhatsApp oficial sem bots ou APIs não-oficiais que banem seu número.'
+        'Envie lembretes grátis (0% risco de ban) ou pela API Oficial da Meta. Seu cliente confirma presença ou desmarca pelo link curto com o nome da sua agenda.'
     },
     {
-      icone: <EventBusyIcon color="secondary" fontSize="large" />,
-      titulo: 'Desmarcação Autônoma pelo Cliente',
+      icone: <EventAvailableIcon color="primary" fontSize="large" />,
+      titulo: 'Google Agenda (Gmail), Microsoft Teams & Apple',
       texto:
-        'Cada lembrete inclui um link exclusivo para o cliente consultar ou desmarcar dentro da sua regra de antecedência — devolvendo o crédito ao pacote.'
+        'Ative em 1 clique nas configurações para sincronizar sua agenda com Google Calendar, Microsoft Teams / Outlook e iPhone — inclusive botões para o cliente salvar a consulta.'
+    },
+    {
+      icone: <ConfirmationNumberIcon color="secondary" fontSize="large" />,
+      titulo: 'Individual, Pacotes, Retorno R$ 0 & Recorrência',
+      texto:
+        'Baixa e estorno automático de pacotes, modalidade Retorno sem inflar o faturamento, agendamentos repetidos (ex.: Ter e Qui) e Relatório Mensal CSV/PDF.'
+    },
+    {
+      icone: <NotificationsActiveIcon color="warning" fontSize="large" />,
+      titulo: 'Lista de Espera Inteligente (Recupere Cancelamentos)',
+      texto:
+        'Quando alguém desmarca, o sistema aponta automaticamente quem está na fila naquele dia/horário para você oferecer a vaga em 1 clique no WhatsApp.'
+    },
+    {
+      icone: <GroupsIcon color="secondary" fontSize="large" />,
+      titulo: 'PF (Autônomo) até Clínicas PJ Multi-Profissionais',
+      texto:
+        'Gerencie 1, 3, 10 ou infinitas agendas independentes na mesma empresa, com cores próprias, mini página "Sobre" e horários de funcionamento Seg–Dom.'
+    },
+    {
+      icone: <VideocamIcon color="primary" fontSize="large" />,
+      titulo: 'Atendimento Presencial & Online (Meet, Teams, Zoom)',
+      texto:
+        'Detecta automaticamente Google Meet, Microsoft Teams, Zoom ou WhatsApp Vídeo e entrega o botão da sala direto no lembrete e na confirmação.'
     },
     {
       icone: <WifiOffIcon color="primary" fontSize="large" />,
-      titulo: 'PWA Instalável, Offline e Sync Automático',
+      titulo: 'App PWA Instalável, Offline e Sync Automático',
       texto:
-        'Funciona no celular como aplicativo mesmo sem sinal de internet (quadras, clínicas, subsolo) e sincroniza automaticamente ao reconectar.'
-    },
-    {
-      icone: <BusinessCenterIcon color="secondary" fontSize="large" />,
-      titulo: 'Para Pessoa Física (CPF) e Jurídica (CNPJ)',
-      texto:
-        'De personal trainers, psicólogos e esteticistas autônomos a clínicas, estúdios e empresas com múltiplos serviços.'
+        'Funciona no celular como aplicativo mesmo sem sinal de internet (quadras, consultórios, subsolo) e sincroniza automaticamente ao reconectar.'
     },
     {
       icone: <BoltIcon color="warning" fontSize="large" />,
-      titulo: 'Preço Imbatível — Menos que 1 Falta',
+      titulo: 'A partir de R$ 19,90/mês · Cartão ou PIX',
       texto:
-        'Planos a partir de R$ 19,90/mês (ou R$ 14,92/mês no anual) sem taxas ocultas por agendamento ou por mensagem.'
+        'Teste 7 dias grátis sem cartão. Sem taxas por agendamento e sem cobrança por mensagem manual. Custa menos que 1 falta no mês!'
     }
   ];
 
@@ -76,16 +97,16 @@ export const LandingPage: React.FC = () => {
           <Grid container spacing={4} alignItems="center">
             <Grid item xs={12} md={7}>
               <Chip
-                label="7 Dias Grátis · PWA Offline-First · PF & PJ · WhatsApp Anti-Ban"
+                label="7 Dias Grátis sem Cartão · Cartão ou PIX · Google & Teams · PF & PJ"
                 sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff', mb: 2, fontWeight: 600 }}
               />
               <Typography variant="h3" sx={{ fontWeight: 900, mb: 2, lineHeight: 1.15 }}>
                 Sua agenda profissional, controle de pacotes e lembretes no WhatsApp.
               </Typography>
               <Typography variant="h6" sx={{ opacity: 0.92, fontWeight: 400, mb: 4 }}>
-                Organize atendimentos individuais ou por pacote, permita que o cliente desmarque
-                com facilidade e envie lembretes manuais sem risco de bloqueio — a partir de{' '}
-                <strong>R$ 19,90/mês</strong>.
+                Atendimentos de 15, 30 ou 60 min, pacotes, retornos, lista de espera, sincronização
+                com Google Agenda / Microsoft Teams e confirmação em 1 toque — a partir de{' '}
+                <strong>R$ 19,90/mês</strong> (ou R$ 14,92/mês no anual).
               </Typography>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <Button
@@ -102,7 +123,7 @@ export const LandingPage: React.FC = () => {
                   sx={{ borderColor: '#FFFFFF', color: '#FFFFFF' }}
                   onClick={() => navigate('/assinatura')}
                 >
-                  Ver Planos (PF e PJ)
+                  Ver Planos (Cartão e PIX)
                 </Button>
               </Stack>
             </Grid>
@@ -124,7 +145,7 @@ export const LandingPage: React.FC = () => {
                       color: '#14532D'
                     }}
                   >
-                    {`🗓️ Olá, Marina! Lembrete do seu horário com Studio Movimento:\n📌 Serviço: Pilates Individual\n📅 Data: quinta-feira às 15:00\n🎟️ Pacote: Plano 10 Sessões (4/10 usadas · 6 restantes)\n\n🔗 Precisa consultar ou desmarcar?\nhttps://${PUBLIC_DOMAIN}/r/8f92c1...\n\n✨ Agendamento organizado com Nesse Horário — https://${PUBLIC_DOMAIN}`}
+                    {`🗓️ Olá, Marina! Lembrete do seu horário com Studio Movimento:\n📌 Serviço: Pilates Individual\n📅 Data: quinta-feira às 09:30\n🎟️ Pacote: Plano 10 Sessões (4/10 usadas · 6 restantes)\n\n🔗 Confirme sua presença, salve na agenda ou desmarque:\nhttps://${PUBLIC_DOMAIN}/confirmacao/studio-movimento/k9x4m2p7\n\n✨ Agendamento organizado com Nesse Horário — https://${PUBLIC_DOMAIN}`}
                   </Box>
                 </CardContent>
               </Card>
@@ -136,10 +157,10 @@ export const LandingPage: React.FC = () => {
       {/* Benefícios */}
       <Container maxWidth="lg" sx={{ mt: 7 }}>
         <Typography variant="h4" textAlign="center" gutterBottom>
-          Tudo que você precisa para parar de perder horários e controlar pacotes
+          Tudo que você precisa para lotar sua agenda e parar de perder horários
         </Typography>
         <Typography variant="body1" color="text.secondary" textAlign="center" sx={{ mb: 5 }}>
-          Feito para profissionais autônomos (PF) e empresas (PJ) que querem simplicidade e lucro.
+          Do profissional autônomo (CPF) a clínicas e estúdios multi-profissionais (CNPJ) — simples no celular e completo na gestão.
         </Typography>
 
         <Grid container spacing={3}>
@@ -166,23 +187,35 @@ export const LandingPage: React.FC = () => {
             mt: 7,
             p: { xs: 3, md: 5 },
             textAlign: 'center',
-            bgcolor: '#F0FDFA',
-            border: '1px solid #99F6E4'
+            background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+            color: '#FFFFFF'
           }}
         >
-          <Typography variant="h5" gutterBottom>
-            Comece hoje mesmo por menos de R$ 0,50/dia no plano anual
+          <Typography variant="h4" gutterBottom>
+            Comece em 2 minutos e teste 7 dias grátis sem cartão
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-            Pagamento seguro via Stripe (Cartão ou PIX). Cancele quando quiser, sem fidelidade.
+          <Typography variant="body1" sx={{ opacity: 0.85, mb: 3, maxWidth: 640, mx: 'auto' }}>
+            Cadastre seus serviços, valor padrão e horários Seg–Dom, sincronize com Google Agenda ou
+            Teams e já compartilhe seu link próprio de agendamento hoje mesmo.
           </Typography>
-          <Button
-            variant="contained"
-            size="large"
-            onClick={() => navigate('/entrar?modo=cadastro')}
-          >
-            Criar Conta de Proprietário da Agenda
-          </Button>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="center">
+            <Button
+              variant="contained"
+              size="large"
+              color="primary"
+              onClick={() => navigate('/entrar?modo=cadastro')}
+            >
+              Criar Minha Agenda Grátis (7 Dias)
+            </Button>
+            <Button
+              variant="outlined"
+              size="large"
+              sx={{ borderColor: 'rgba(255,255,255,0.5)', color: '#FFFFFF' }}
+              onClick={() => navigate('/assinatura')}
+            >
+              Comparar Planos PF e PJ
+            </Button>
+          </Stack>
         </Card>
       </Container>
     </Box>

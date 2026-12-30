@@ -138,4 +138,11 @@ export class AssinaturaService {
       metodoPagamento?: 'cartao' | 'pix';
     }>(`/api/pagamento/verificar-sessao/${encodeURIComponent(sessionId)}`);
   }
+
+  public static async abrirPortalClienteStripe(): Promise<string> {
+    const res = await apiFetch<{ sucesso: boolean; portalUrl: string }>('/api/pagamento/portal', {
+      method: 'POST'
+    });
+    return res.portalUrl;
+  }
 }

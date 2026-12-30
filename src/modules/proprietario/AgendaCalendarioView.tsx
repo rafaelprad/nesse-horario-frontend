@@ -29,6 +29,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ReplayIcon from '@mui/icons-material/Replay';
+import EditCalendarIcon from '@mui/icons-material/EditCalendar';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import ZoomOutIcon from '@mui/icons-material/ZoomOut';
 import ViewAgendaIcon from '@mui/icons-material/ViewAgenda';
@@ -145,6 +146,7 @@ interface AgendaCalendarioViewProps {
   onAlterarCorAgendamento: (id: string, novaCorHex: string) => void;
   onCancelarSerieRecorrente?: (grupoId: string) => void;
   onAgendarRetorno?: (ag: AgendamentoItem) => void;
+  onEditarAgendamento?: (ag: AgendamentoItem) => void;
   onRemoverBloqueio: (id: string) => void;
 }
 
@@ -159,6 +161,7 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
   onAlterarCorAgendamento,
   onCancelarSerieRecorrente,
   onAgendarRetorno,
+  onEditarAgendamento,
   onRemoverBloqueio
 }) => {
   const theme = useTheme();
@@ -1998,6 +2001,19 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
               >
                 WhatsApp
               </Button>
+              {onEditarAgendamento && !agSelecionado.status.startsWith('cancelado') && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<EditCalendarIcon />}
+                  onClick={() => {
+                    onEditarAgendamento(agSelecionado);
+                    setAgSelecionado(null);
+                  }}
+                >
+                  Reagendar / Editar
+                </Button>
+              )}
               {onAgendarRetorno && agSelecionado.tipoAtendimento !== 'retorno' && !agSelecionado.status.startsWith('cancelado') && (
                 <Button
                   size="small"

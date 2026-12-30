@@ -119,6 +119,7 @@ export const AssinaturaPage: React.FC = () => {
   const [erro, setErro] = useState('');
   const [carregandoChave, setCarregandoChave] = useState<string | null>(null);
   const [ativandoTrial, setAtivandoTrial] = useState(false);
+  const [abrindoPortal, setAbrindoPortal] = useState(false);
 
   useEffect(() => {
     AssinaturaService.listarPlanos()
@@ -164,6 +165,19 @@ export const AssinaturaPage: React.FC = () => {
       setErro(err?.message || 'Erro ao iniciar pagamento.');
     } finally {
       setCarregandoChave(null);
+    }
+  };
+
+  const handleAbrirPortalCliente = async () => {
+    setErro('');
+    setAbrindoPortal(true);
+    try {
+      const portalUrl = await AssinaturaService.abrirPortalClienteStripe();
+      window.location.href = portalUrl;
+    } catch (err: any) {
+      setErro(err?.message || 'Não foi possível abrir o Portal de Assinatura.');
+    } finally {
+      setAbrindoPortal(false);
     }
   };
 
@@ -220,9 +234,22 @@ export const AssinaturaPage: React.FC = () => {
           severity={status.emTrial ? 'info' : 'success'}
           sx={{ mb: 3 }}
           action={
-            <Button color="inherit" size="small" onClick={() => navigate('/painel')}>
-              Ir para Minha Agenda
-            </Button>
+            <Stack direction="row" spacing={1} flexWrap="wrap">
+              {!status.emTrial && !status.isento && (
+                <Button
+                  color="inherit"
+                  variant="outlined"
+                  size="small"
+                  disabled={abrindoPortal}
+                  onClick={handleAbrirPortalCliente}
+                >
+                  {abrindoPortal ? 'Abrindo...' : '💳 Gerenciar Cartão / Faturas'}
+                </Button>
+              )}
+              <Button color="inherit" size="small" onClick={() => navigate('/painel')}>
+                Ir para Minha Agenda
+              </Button>
+            </Stack>
           }
         >
           {status.emTrial ? (
@@ -272,7 +299,20 @@ export const AssinaturaPage: React.FC = () => {
               ? '1 Profissional / Agenda'
               : `Até ${plano.limiteProfissionais} Profissionais`;
 
-          return (
+          const handleAbrirPortalCliente = async () => {
+    setErro('');
+    setAbrindoPortal(true);
+    try {
+      const portalUrl = await AssinaturaService.abrirPortalClienteStripe();
+      window.location.href = portalUrl;
+    } catch (err: any) {
+      setErro(err?.message || 'Não foi possível abrir o Portal de Assinatura.');
+    } finally {
+      setAbrindoPortal(false);
+    }
+  };
+
+  return (
             <Grid item xs={12} sm={6} lg={3} key={plano.codigo}>
               <Card
                 sx={{
