@@ -11,6 +11,7 @@ export interface ProprietarioConfig {
   whatsapp: string;
   endereco: string | null;
   duracaoPadraoMin: number;
+  valorAtendimentoPadrao?: string | number;
   intervaloEntreSessoesMin: number;
   antecedenciaCancelamentoHoras: number;
   permitirAgendamentoPublico: boolean;
@@ -339,6 +340,24 @@ export class AgendaService {
   }): Promise<ServicoItem> {
     const res = await apiFetch<{ servico: ServicoItem }>('/api/servicos', {
       method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    return res.servico;
+  }
+
+  public static async atualizarServico(
+    id: string,
+    payload: {
+      nome?: string;
+      descricao?: string | null;
+      duracaoMin?: number;
+      valorIndividual?: number;
+      formatoPadrao?: 'presencial' | 'online' | 'ambos';
+      ativo?: boolean;
+    }
+  ): Promise<ServicoItem> {
+    const res = await apiFetch<{ servico: ServicoItem }>(`/api/servicos/${id}`, {
+      method: 'PUT',
       body: JSON.stringify(payload)
     });
     return res.servico;

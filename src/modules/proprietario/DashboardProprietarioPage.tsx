@@ -190,11 +190,12 @@ export const DashboardProprietarioPage: React.FC = () => {
   const [cliWhatsapp, setCliWhatsapp] = useState('');
   const [cliEmail, setCliEmail] = useState('');
 
-  // Dialog Novo Serviço
+  // Dialog Novo / Editar Serviço
   const [modalServico, setModalServico] = useState(false);
+  const [srvEditandoId, setSrvEditandoId] = useState<string | null>(null);
   const [srvNome, setSrvNome] = useState('');
   const [srvDuracao, setSrvDuracao] = useState('60');
-  const [srvValor, setSrvValor] = useState('120');
+  const [srvValor, setSrvValor] = useState('100');
   const [srvFormatoPadrao, setSrvFormatoPadrao] = useState<'presencial' | 'online' | 'ambos'>('presencial');
 
   // Dialog Novo Profissional (Multi-Agendas PJ)
@@ -332,15 +333,30 @@ export const DashboardProprietarioPage: React.FC = () => {
     setAgDataHoraFim(somarMinutosIsoLocal(inicioLocal, duracao));
   };
 
+  const obterValorPadraoAtendimento = (idServicoAlvo?: string): number => {
+    const srv = servicos.find((s) => s.id === (idServicoAlvo ?? agIdServico));
+    if (srv) return Number(srv.valorIndividual || 0);
+    return Number(config?.valorAtendimentoPadrao ?? 100);
+  };
+
   const abrirModalNovoAgendamento = (inicioLocalOpcional?: string) => {
+    const servicosAtivosLista = servicos.filter((s) => s.ativo);
+    let srvIdParaUsar = agIdServico;
+    if (!srvIdParaUsar && servicosAtivosLista.length > 0) {
+      srvIdParaUsar = servicosAtivosLista[0].id;
+      setAgIdServico(srvIdParaUsar);
+    }
+    if (!agValor && agModalidade === 'individual') {
+      setAgValor(String(obterValorPadraoAtendimento(srvIdParaUsar)));
+    }
     if (inicioLocalOpcional) {
-      definirHorarioAgendamento(inicioLocalOpcional);
+      definirHorarioAgendamento(inicioLocalOpcional, obterDuracaoPadraoMin(srvIdParaUsar));
     } else if (!agDataHora) {
       const agora = new Date();
       const passo = Math.min(30, Math.max(15, config?.duracaoPadraoMin || 30));
       const proxMin = Math.ceil((agora.getMinutes() + 1) / passo) * passo;
       agora.setMinutes(proxMin, 0, 0);
-      definirHorarioAgendamento(formatarIsoLocal(agora));
+      definirHorarioAgendamento(formatarIsoLocal(agora), obterDuracaoPadraoMin(srvIdParaUsar));
     }
     if (filtroProfissionalId) setAgIdProfissional(filtroProfissionalId);
     setModalAgendamento(true);
@@ -594,21 +610,63 @@ export const DashboardProprietarioPage: React.FC = () => {
     }
   };
 
-  const handleCriarServico = async () => {
+  const abrirModalNovoServico = () => {
+    setSrvEditandoId(null);
+    setSrvNome('');
+    setSrvDuracao(String(config?.duracaoPadraoMin || 60));
+    setSrvValor(String(Number(config?.valorAtendimentoPadrao ?? 100)));
+    setSrvFormatoPadrao('presencial');
+    setModalServico(true);
+  };
+
+  const abrirModalEditarServico = (s: ServicoItem) => {
+    setSrvEditandoId(s.id);
+    setSrvNome(s.nome);
+    setSrvDuracao(String(s.duracaoMin));
+    setSrvValor(String(Number(s.valorIndividual)));
+    setSrvFormatoPadrao(s.formatoPadrao || 'presencial');
+    setModalServico(true);
+  };
+
+  const handleSalvarServico = async () => {
     try {
-      await AgendaService.criarServico({
-        nome: srvNome,
-        duracaoMin: Number(srvDuracao),
-        valorIndividual: Number(srvValor),
-        formatoPadrao: srvFormatoPadrao
-      });
+      if (srvEditandoId) {
+        await AgendaService.atualizarServico(srvEditandoId, {
+          nome: srvNome,
+          duracaoMin: Number(srvDuracao),
+          valorIndividual: Number(srvValor),
+          formatoPadrao: srvFormatoPadrao
+        });
+        setAviso({ tipo: 'success', texto: 'Serviço atualizado com sucesso!' });
+      } else {
+        await AgendaService.criarServico({
+          nome: srvNome,
+          duracaoMin: Number(srvDuracao),
+          valorIndividual: Number(srvValor),
+          formatoPadrao: srvFormatoPadrao
+        });
+        setAviso({ tipo: 'success', texto: 'Serviço cadastrado!' });
+      }
       setModalServico(false);
+      setSrvEditandoId(null);
       setSrvNome('');
       setSrvFormatoPadrao('presencial');
-      setAviso({ tipo: 'success', texto: 'Serviço cadastrado!' });
       await carregarDados();
     } catch (err: any) {
-      setAviso({ tipo: 'error', texto: err?.message || 'Erro ao criar serviço.' });
+      setAviso({ tipo: 'error', texto: err?.message || 'Erro ao salvar serviço.' });
+    }
+  };
+
+  const handleAlternarServicoAtivo = async (s: ServicoItem) => {
+    try {
+      await AgendaService.atualizarServico(s.id, { ativo: !s.ativo });
+      setAviso({
+        tipo: 'success',
+        texto: s.ativo ? `Serviço "${s.nome}" desativado.` : `Serviço "${s.nome}" reativado!`
+      });
+      await carregarDados();
+    } catch (err: any) {
+      setAviso({ tipo: 'error', texto: err?.message || 'Erro ao atualizar status do serviço.' });
     }
   };
 
@@ -1276,7 +1334,7 @@ export const DashboardProprietarioPage: React.FC = () => {
               <CardContent>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
                   <Typography variant="h6">Meus Serviços</Typography>
-                  <Button size="small" variant="contained" onClick={() => setModalServico(true)}>
+                  <Button size="small" variant="contained" onClick={abrirModalNovoServico}>
                     Adicionar
                   </Button>
                 </Stack>
@@ -1284,17 +1342,46 @@ export const DashboardProprietarioPage: React.FC = () => {
                   {servicos.map((s) => (
                     <Box
                       key={s.id}
-                      sx={{ p: 1.5, borderRadius: 2, border: '1px solid #E2E8F0' }}
+                      sx={{
+                        p: 1.5,
+                        borderRadius: 2,
+                        border: '1px solid #E2E8F0',
+                        opacity: s.ativo ? 1 : 0.6
+                      }}
                     >
-                      <Typography fontWeight={700}>{s.nome}</Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {s.duracaoMin} min · R$ {Number(s.valorIndividual).toFixed(2).replace('.', ',')} ·{' '}
-                        {s.formatoPadrao === 'online'
-                          ? '💻 Online'
-                          : s.formatoPadrao === 'ambos'
-                          ? '🏢/💻 Presencial ou Online'
-                          : '🏢 Presencial'}
-                      </Typography>
+                      <Stack
+                        direction="row"
+                        justifyContent="space-between"
+                        alignItems="flex-start"
+                        spacing={1}
+                      >
+                        <Box>
+                          <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap">
+                            <Typography fontWeight={700}>{s.nome}</Typography>
+                            {!s.ativo && <Chip size="small" label="Inativo" />}
+                          </Stack>
+                          <Typography variant="body2" color="text.secondary">
+                            {s.duracaoMin} min · R$ {Number(s.valorIndividual).toFixed(2).replace('.', ',')} ·{' '}
+                            {s.formatoPadrao === 'online'
+                              ? '💻 Online'
+                              : s.formatoPadrao === 'ambos'
+                              ? '🏢/💻 Presencial ou Online'
+                              : '🏢 Presencial'}
+                          </Typography>
+                        </Box>
+                        <Stack direction="row" spacing={0.5} flexShrink={0}>
+                          <Button size="small" variant="outlined" onClick={() => abrirModalEditarServico(s)}>
+                            Editar
+                          </Button>
+                          <Button
+                            size="small"
+                            color={s.ativo ? 'inherit' : 'success'}
+                            onClick={() => handleAlternarServicoAtivo(s)}
+                          >
+                            {s.ativo ? 'Desativar' : 'Ativar'}
+                          </Button>
+                        </Stack>
+                      </Stack>
                     </Box>
                   ))}
                 </Stack>
@@ -1374,11 +1461,22 @@ export const DashboardProprietarioPage: React.FC = () => {
                     />
                     <Box sx={{ p: 1.5, borderRadius: 2, border: '1px solid #E2E8F0', bgcolor: '#F8FAFC' }}>
                       <Typography variant="subtitle2" fontWeight={700} gutterBottom>
-                        ⏱️ Tempo mínimo de atendimento e intervalo
+                        💰 Valor padrão e tempo mínimo de atendimento
                       </Typography>
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.25 }}>
-                        Define o tempo padrão/mínimo das sessões e habilita horários fracionados (ex.: 09:00, 09:30, 10:00) no calendário e na agenda pública.
+                        Define o valor padrão das sessões (atualiza automaticamente o serviço &quot;Atendimento Padrão&quot;) e habilita horários fracionados (ex.: 09:00, 09:30, 10:00).
                       </Typography>
+                      <TextField
+                        label="Valor de atendimento padrão (R$)"
+                        type="number"
+                        fullWidth
+                        inputProps={{ min: 0, step: 0.01 }}
+                        value={config.valorAtendimentoPadrao ?? 100}
+                        onChange={(e) =>
+                          setConfig({ ...config, valorAtendimentoPadrao: e.target.value })
+                        }
+                        sx={{ mb: 1.5, bgcolor: '#FFFFFF' }}
+                      />
                       <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
                         {DURACOES_MINIMAS_CONFIG.map((min) => (
                           <Chip
@@ -1648,6 +1746,8 @@ export const DashboardProprietarioPage: React.FC = () => {
                   setAgValor('0');
                   setAgRepetirAtivo(false);
                   if (agCorHex === '#0F766E') setAgCorHex('#0284C7');
+                } else if (val === 'individual') {
+                  setAgValor(String(obterValorPadraoAtendimento(agIdServico)));
                 }
               }}
             >
@@ -1779,8 +1879,13 @@ export const DashboardProprietarioPage: React.FC = () => {
                 const novoIdSrv = e.target.value;
                 setAgIdServico(novoIdSrv);
                 const srv = servicos.find((s) => s.id === novoIdSrv);
-                if (srv && agDataHora) {
-                  setAgDataHoraFim(somarMinutosIsoLocal(agDataHora, srv.duracaoMin));
+                if (srv) {
+                  if (agDataHora) {
+                    setAgDataHoraFim(somarMinutosIsoLocal(agDataHora, srv.duracaoMin));
+                  }
+                  if (agModalidade === 'individual') {
+                    setAgValor(String(Number(srv.valorIndividual || 0)));
+                  }
                 }
               }}
             >
@@ -2335,9 +2440,17 @@ export const DashboardProprietarioPage: React.FC = () => {
         </DialogActions>
       </Dialog>
 
-      {/* MODAL NOVO SERVIÇO */}
-      <Dialog open={modalServico} onClose={() => setModalServico(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Novo Serviço</DialogTitle>
+      {/* MODAL NOVO / EDITAR SERVIÇO */}
+      <Dialog
+        open={modalServico}
+        onClose={() => {
+          setModalServico(false);
+          setSrvEditandoId(null);
+        }}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>{srvEditandoId ? 'Editar Serviço' : 'Novo Serviço'}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField label="Nome do Serviço" required fullWidth value={srvNome} onChange={(e) => setSrvNome(e.target.value)} />
@@ -2345,6 +2458,7 @@ export const DashboardProprietarioPage: React.FC = () => {
               label="Duração (minutos)"
               type="number"
               fullWidth
+              inputProps={{ min: 5, step: 5 }}
               value={srvDuracao}
               onChange={(e) => setSrvDuracao(e.target.value)}
             />
@@ -2352,6 +2466,7 @@ export const DashboardProprietarioPage: React.FC = () => {
               label="Valor Individual (R$)"
               type="number"
               fullWidth
+              inputProps={{ min: 0, step: 0.01 }}
               value={srvValor}
               onChange={(e) => setSrvValor(e.target.value)}
             />
@@ -2369,9 +2484,16 @@ export const DashboardProprietarioPage: React.FC = () => {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setModalServico(false)}>Fechar</Button>
-          <Button variant="contained" onClick={handleCriarServico} disabled={!srvNome}>
-            Salvar Serviço
+          <Button
+            onClick={() => {
+              setModalServico(false);
+              setSrvEditandoId(null);
+            }}
+          >
+            Fechar
+          </Button>
+          <Button variant="contained" onClick={handleSalvarServico} disabled={!srvNome.trim()}>
+            {srvEditandoId ? 'Salvar Alterações' : 'Salvar Serviço'}
           </Button>
         </DialogActions>
       </Dialog>
