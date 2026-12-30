@@ -28,6 +28,7 @@ export interface WhatsappManualPayload {
   responsavelCliente?: string | null;
   telefoneCliente: string;
   nomeNegocio: string;
+  slugPublico?: string | null;
   nomeProfissional?: string | null;
   nomeServico: string;
   dataHoraInicio: string | Date;
@@ -60,7 +61,9 @@ export function montarLinkWhatsappManual(params: WhatsappManualPayload): {
   linkDesmarcar: string;
 } {
   const origin = window.location.origin;
-  const linkDesmarcar = `${origin}/r/${params.tokenPublico}`;
+  const linkDesmarcar = params.slugPublico
+    ? `${origin}/confirmacao/${encodeURIComponent(params.slugPublico)}/${params.tokenPublico}`
+    : `${origin}/r/${params.tokenPublico}`;
   const dataObj = params.dataHoraInicio instanceof Date ? params.dataHoraInicio : new Date(params.dataHoraInicio);
 
   const dataFormatada = dataObj.toLocaleDateString('pt-BR', {
@@ -132,7 +135,7 @@ export function montarLinkWhatsappManual(params: WhatsappManualPayload): {
 
   if (params.tipoMensagem !== 'cancelamento') {
     linhas.push('');
-    linhas.push(`🔗 Precisa consultar ou desmarcar? Acesse: ${linkDesmarcar}`);
+    linhas.push(`🔗 Confirmar presença ou desmarcar: ${linkDesmarcar}`);
   }
 
   // Assinatura viral orgânica PLG

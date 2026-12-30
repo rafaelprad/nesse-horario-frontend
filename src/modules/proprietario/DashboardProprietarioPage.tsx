@@ -253,6 +253,7 @@ export const DashboardProprietarioPage: React.FC = () => {
       responsavelCliente: ag.cliente?.responsavel || null,
       telefoneCliente: ag.cliente?.whatsapp || '',
       nomeNegocio: config?.nomeNegocio || usuario?.nomeNegocio || 'Minha Agenda',
+      slugPublico: config?.slugPublico || usuario?.slugPublico || null,
       nomeProfissional: ag.profissional?.nome || null,
       nomeServico: ag.servico?.nome || 'Atendimento',
       dataHoraInicio: ag.dataHoraInicio,
@@ -911,6 +912,9 @@ export const DashboardProprietarioPage: React.FC = () => {
                               }
                               label={ag.status.replace('_', ' ')}
                             />
+                            {ag.confirmadoClienteEm && !cancelado && (
+                              <Chip size="small" color="success" variant="outlined" label="✅ Presença confirmada" />
+                            )}
                           </Stack>
                           <Typography variant="body2" color="text.secondary">
                             {dt.toLocaleDateString('pt-BR', {

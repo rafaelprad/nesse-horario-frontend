@@ -607,6 +607,9 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
                     color={agSelecionado.formatoAtendimento === 'online' ? 'primary' : 'default'}
                   />
                   <Chip size="small" label={agSelecionado.status.replace('_', ' ')} />
+                  {agSelecionado.confirmadoClienteEm && !agSelecionado.status.startsWith('cancelado') && (
+                    <Chip size="small" color="success" variant="outlined" label="✅ Presença confirmada" />
+                  )}
                   {agSelecionado.grupoRecorrenciaId && (
                     <Chip
                       size="small"

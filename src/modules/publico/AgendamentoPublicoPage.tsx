@@ -321,8 +321,15 @@ export const AgendamentoPublicoPage: React.FC = () => {
               <Typography color="text.secondary">
                 Guarde o link abaixo caso precise consultar ou desmarcar seu atendimento:
               </Typography>
-              <Button variant="contained" onClick={() => navigate(`/r/${tokenConfirmado}`)}>
-                Abrir Comprovante / Opção de Desmarcar
+              <Button
+                variant="contained"
+                onClick={() =>
+                  navigate(
+                    slug ? `/confirmacao/${encodeURIComponent(slug)}/${tokenConfirmado}` : `/r/${tokenConfirmado}`
+                  )
+                }
+              >
+                Abrir Confirmação / Opção de Desmarcar
               </Button>
             </Stack>
           ) : (

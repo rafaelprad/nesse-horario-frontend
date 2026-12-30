@@ -34,4 +34,5 @@ Allow: /
 Disallow: /painel
 Disallow: /admin
 Disallow: /assinatura
+Disallow: /confirmacao/
 Disallow: /r/

@@ -39,12 +39,13 @@ interface ReservaDetalhe {
   pacoteResumo: { titulo: string; sessoesUtilizadas: number; totalSessoes: number } | null;
   dataHoraInicio: string;
   status: string;
+  confirmadoClienteEm?: string | null;
   antecedenciaCancelamentoHoras: number;
   podeDesmarcar: boolean;
 }
 
 export const GerenciarReservaPublicaPage: React.FC = () => {
-  const { token } = useParams<{ token: string }>();
+  const { token } = useParams<{ slug?: string; token: string }>();
   const navigate = useNavigate();
 
   const [aba, setAba] = useState(0);
@@ -53,6 +54,7 @@ export const GerenciarReservaPublicaPage: React.FC = () => {
   const [motivo, setMotivo] = useState('');
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
+  const [confirmando, setConfirmando] = useState(false);
   const [desmarcando, setDesmarcando] = useState(false);
 
   const carregar = useCallback(() => {
@@ -69,6 +71,27 @@ export const GerenciarReservaPublicaPage: React.FC = () => {
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  const handleConfirmarPresenca = async () => {
+    if (!token) return;
+    setErro('');
+    setConfirmando(true);
+    try {
+      const res = await apiFetch<{ mensagem: string }>(
+        `/api/publico/reserva/${encodeURIComponent(token)}/confirmar`,
+        {
+          method: 'POST',
+          skipAuth: true
+        }
+      );
+      setSucesso(res.mensagem);
+      carregar();
+    } catch (err: any) {
+      setErro(err?.message || 'Não foi possível confirmar presença.');
+    } finally {
+      setConfirmando(false);
+    }
+  };
 
   const handleDesmarcar = async () => {
     if (!token) return;
@@ -205,6 +228,25 @@ export const GerenciarReservaPublicaPage: React.FC = () => {
                       />
                     )}
                   </Box>
+
+                  {reserva.status === 'confirmado' && (
+                    reserva.confirmadoClienteEm ? (
+                      <Alert severity="success">
+                        ✅ Presença confirmada em{' '}
+                        {new Date(reserva.confirmadoClienteEm).toLocaleString('pt-BR')}! Te esperamos nesse horário.
+                      </Alert>
+                    ) : (
+                      <Button
+                        variant="contained"
+                        color="success"
+                        size="large"
+                        disabled={confirmando}
+                        onClick={handleConfirmarPresenca}
+                      >
+                        {confirmando ? 'Confirmando...' : '✅ Confirmar Minha Presença'}
+                      </Button>
+                    )
+                  )}
 
                   {reserva.podeDesmarcar ? (
                     <Stack spacing={1.5}>

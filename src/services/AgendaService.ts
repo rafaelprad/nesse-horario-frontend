@@ -115,6 +115,7 @@ export interface AgendamentoItem {
   recorrenciaIndice?: number | null;
   recorrenciaTotal?: number | null;
   lembreteEnviadoEm: string | null;
+  confirmadoClienteEm?: string | null;
   observacoes: string | null;
   cliente?: ClienteItem;
   servico?: ServicoItem | null;

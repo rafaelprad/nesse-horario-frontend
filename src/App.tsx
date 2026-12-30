@@ -54,8 +54,9 @@ export const App: React.FC = () => {
             }
           />
 
-          {/* Rotas públicas B2B2C (Agendamento e Desmarcação pelo Cliente Final) */}
+          {/* Rotas públicas B2B2C (Agendamento, Confirmação e Desmarcação pelo Cliente Final) */}
           <Route path="/agendar/:slug" element={<AgendamentoPublicoPage />} />
+          <Route path="/confirmacao/:slug/:token" element={<GerenciarReservaPublicaPage />} />
           <Route path="/r/:token" element={<GerenciarReservaPublicaPage />} />
 
           {/* Painel do Proprietário (Auth + RBAC + Paywall Rigoroso) */}
