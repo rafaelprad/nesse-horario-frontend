@@ -19,6 +19,11 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { apiFetch, PUBLIC_DOMAIN } from '../../config/apiConfig';
 import { SobreProfissionalCard, SobreProfissionalData } from '../../components/SobreProfissionalCard';
 import { labelComunicadorOnline } from '../../services/whatsappService';
+import {
+  baixarArquivoIcsEvento,
+  gerarLinkGoogleCalendarEvento,
+  gerarLinkOutlookTeamsEvento
+} from '../../services/calendarLinks';
 
 interface ReservaDetalhe {
   tokenPublico: string;
@@ -38,6 +43,7 @@ interface ReservaDetalhe {
   linkReuniao?: string | null;
   pacoteResumo: { titulo: string; sessoesUtilizadas: number; totalSessoes: number } | null;
   dataHoraInicio: string;
+  dataHoraFim?: string;
   status: string;
   confirmadoClienteEm?: string | null;
   antecedenciaCancelamentoHoras: number;
@@ -227,6 +233,63 @@ export const GerenciarReservaPublicaPage: React.FC = () => {
                         label="🔄 Retorno (custo já incluso)"
                       />
                     )}
+                    {reserva.status === 'confirmado' && (() => {
+                      const fimIso =
+                        reserva.dataHoraFim ||
+                        new Date(new Date(reserva.dataHoraInicio).getTime() + 60 * 60 * 1000).toISOString();
+                      const evento = {
+                        titulo: `${reserva.servico} — ${reserva.nomeNegocio}`,
+                        dataHoraInicio: reserva.dataHoraInicio,
+                        dataHoraFim: fimIso,
+                        local:
+                          reserva.formatoAtendimento === 'online'
+                            ? reserva.linkReuniao || 'Atendimento Online'
+                            : reserva.endereco || reserva.nomeNegocio,
+                        descricao: [
+                          `Local / Profissional: ${reserva.nomeNegocio}`,
+                          reserva.nomeProfissional ? `Profissional: ${reserva.nomeProfissional}` : '',
+                          `Serviço: ${reserva.servico}`,
+                          reserva.linkReuniao ? `Sala Online: ${reserva.linkReuniao}` : '',
+                          `Confirmar ou desmarcar: ${window.location.href}`
+                        ]
+                          .filter(Boolean)
+                          .join('\n')
+                      };
+                      return (
+                        <Box sx={{ mt: 1.5, pt: 1.25, borderTop: '1px dashed #CBD5E1' }}>
+                          <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
+                            Salvar lembrete na sua agenda:
+                          </Typography>
+                          <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              href={gerarLinkGoogleCalendarEvento(evento)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              📅 Google Agenda
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              href={gerarLinkOutlookTeamsEvento(evento, false)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              💼 Outlook / Teams
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={() => baixarArquivoIcsEvento(evento, 'meu-agendamento.ics')}
+                            >
+                              📥 Baixar (.ics)
+                            </Button>
+                          </Stack>
+                        </Box>
+                      );
+                    })()}
                   </Box>
 
                   {reserva.status === 'confirmado' && (

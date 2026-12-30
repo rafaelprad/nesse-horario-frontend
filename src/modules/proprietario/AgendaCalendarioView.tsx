@@ -38,6 +38,11 @@ import ViewDayIcon from '@mui/icons-material/ViewDay';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import { AgendamentoItem, BloqueioAgendaItem } from '../../services/AgendaService';
 import { labelComunicadorOnline } from '../../services/whatsappService';
+import {
+  baixarArquivoIcsEvento,
+  gerarLinkGoogleCalendarEvento,
+  gerarLinkOutlookTeamsEvento
+} from '../../services/calendarLinks';
 
 export const CORES_AGENDAMENTO = [
   { nome: 'Verde-água', hex: '#0F766E' },
@@ -1860,6 +1865,96 @@ export const AgendaCalendarioView: React.FC<AgendaCalendarioViewProps> = ({
                   >
                     🎥 Abrir no {labelComunicadorOnline(agSelecionado.tipoComunicador)}
                   </Button>
+                )}
+
+                {!agSelecionado.status.startsWith('cancelado') && (
+                  <Box sx={{ pt: 0.5 }}>
+                    <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
+                      Adicionar na sua agenda externa (1 clique):
+                    </Typography>
+                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        href={gerarLinkGoogleCalendarEvento({
+                          titulo: `${agSelecionado.cliente?.nome || 'Cliente'} — ${agSelecionado.servico?.nome || 'Atendimento'}`,
+                          dataHoraInicio: agSelecionado.dataHoraInicio,
+                          dataHoraFim: agSelecionado.dataHoraFim,
+                          local:
+                            agSelecionado.formatoAtendimento === 'online'
+                              ? agSelecionado.linkReuniao || 'Atendimento Online'
+                              : undefined,
+                          descricao: [
+                            `Cliente: ${agSelecionado.cliente?.nome || 'Cliente'}`,
+                            agSelecionado.cliente?.whatsapp ? `WhatsApp: ${agSelecionado.cliente.whatsapp}` : '',
+                            agSelecionado.servico?.nome ? `Serviço: ${agSelecionado.servico.nome}` : '',
+                            agSelecionado.linkReuniao ? `Link online: ${agSelecionado.linkReuniao}` : '',
+                            agSelecionado.observacoes ? `Obs.: ${agSelecionado.observacoes}` : ''
+                          ]
+                            .filter(Boolean)
+                            .join('\n')
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        📅 Google
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        href={gerarLinkOutlookTeamsEvento(
+                          {
+                            titulo: `${agSelecionado.cliente?.nome || 'Cliente'} — ${agSelecionado.servico?.nome || 'Atendimento'}`,
+                            dataHoraInicio: agSelecionado.dataHoraInicio,
+                            dataHoraFim: agSelecionado.dataHoraFim,
+                            local:
+                              agSelecionado.formatoAtendimento === 'online'
+                                ? agSelecionado.linkReuniao || 'Atendimento Online'
+                                : undefined,
+                            descricao: [
+                              `Cliente: ${agSelecionado.cliente?.nome || 'Cliente'}`,
+                              agSelecionado.servico?.nome ? `Serviço: ${agSelecionado.servico.nome}` : '',
+                              agSelecionado.linkReuniao ? `Link online: ${agSelecionado.linkReuniao}` : ''
+                            ]
+                              .filter(Boolean)
+                              .join('\n')
+                          },
+                          true
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        💼 Teams / Outlook
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() =>
+                          baixarArquivoIcsEvento(
+                            {
+                              titulo: `${agSelecionado.cliente?.nome || 'Cliente'} — ${agSelecionado.servico?.nome || 'Atendimento'}`,
+                              dataHoraInicio: agSelecionado.dataHoraInicio,
+                              dataHoraFim: agSelecionado.dataHoraFim,
+                              local:
+                                agSelecionado.formatoAtendimento === 'online'
+                                  ? agSelecionado.linkReuniao || 'Atendimento Online'
+                                  : undefined,
+                              descricao: [
+                                `Cliente: ${agSelecionado.cliente?.nome || 'Cliente'}`,
+                                agSelecionado.servico?.nome ? `Serviço: ${agSelecionado.servico.nome}` : '',
+                                agSelecionado.linkReuniao ? `Link online: ${agSelecionado.linkReuniao}` : ''
+                              ]
+                                .filter(Boolean)
+                                .join('\n')
+                            },
+                            `agendamento-${agSelecionado.id.slice(0, 8)}.ics`
+                          )
+                        }
+                      >
+                        📥 .ics
+                      </Button>
+                    </Stack>
+                  </Box>
                 )}
 
                 <Box sx={{ pt: 1 }}>

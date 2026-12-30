@@ -67,6 +67,7 @@ import {
 } from './AgendaCalendarioView';
 import { RelatorioMensalView } from './RelatorioMensalView';
 import { ListaEsperaView } from './ListaEsperaView';
+import { IntegracaoCalendarioCard } from './IntegracaoCalendarioCard';
 
 const DIAS_SEMANA_OPTS = [
   { valor: 0, label: 'Dom' },
@@ -1430,6 +1431,17 @@ export const DashboardProprietarioPage: React.FC = () => {
               </Card>
             )}
           </Grid>
+
+          {config && (
+            <Grid item xs={12}>
+              <IntegracaoCalendarioCard
+                config={config}
+                profissionais={profissionaisAtivos}
+                onAtualizarConfigLocal={(nova) => setConfig(nova)}
+                onAviso={setAviso}
+              />
+            </Grid>
+          )}
 
           {config && (
             <Grid item xs={12}>

@@ -25,6 +25,9 @@ export interface ProprietarioConfig {
   whatsappModoEnvio?: 'manual' | 'oficial_meta';
   whatsappEnvioAutomaticoLembrete?: boolean;
   whatsappAntecedenciaLembreteHoras?: number;
+  calendarioIcalAtivo?: boolean;
+  calendarioIcalToken?: string | null;
+  calendarioIcalIncluirBloqueios?: boolean;
 }
 
 export interface StatusWhatsappInfo {
@@ -554,6 +557,14 @@ export class AgendaService {
       method: 'PUT',
       body: JSON.stringify(payload)
     });
+    return res.proprietario;
+  }
+
+  public static async regenerarTokenCalendarioIcal(): Promise<ProprietarioConfig> {
+    const res = await apiFetch<{ proprietario: ProprietarioConfig }>(
+      '/api/proprietario/calendario-ical/regenerar-token',
+      { method: 'POST' }
+    );
     return res.proprietario;
   }
 }
