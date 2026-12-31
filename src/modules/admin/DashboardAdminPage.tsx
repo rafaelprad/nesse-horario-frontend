@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Container,
   Typography,
@@ -10,9 +10,20 @@ import {
   Alert,
   Box,
   TextField,
-  Button
+  Button,
+  ToggleButton,
+  ToggleButtonGroup,
+  Divider,
+  LinearProgress,
+  MenuItem,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow
 } from '@mui/material';
-import { apiFetch } from '../../config/apiConfig';
+import { apiFetch, PUBLIC_DOMAIN } from '../../config/apiConfig';
 
 interface AdminMetricas {
   metricas: {
@@ -44,8 +55,84 @@ interface AdminMetricas {
   }>;
 }
 
+interface AuditoriaAcessos {
+  periodoDias: number;
+  kpis: {
+    acessosHoje: number;
+    visitantesUnicosHoje: number;
+    acessosPeriodo: number;
+    visitantesUnicosPeriodo: number;
+    sessoesPeriodo: number;
+    acessosLandingPeriodo: number;
+    visitantesUnicosLandingPeriodo: number;
+    acessosAgendasPublicasPeriodo: number;
+    novosCadastrosPeriodo: number;
+    taxaConversaoCadastroPct: number;
+    botsFiltradosPeriodo: number;
+  };
+  porDia: Array<{ data: string; acessos: number; visitantesUnicos: number }>;
+  porCanal: Array<{ canal: string; acessos: number; visitantesUnicos: number }>;
+  porCampanha: Array<{
+    utmSource: string;
+    utmMedium: string;
+    utmCampaign: string;
+    acessos: number;
+    visitantesUnicos: number;
+  }>;
+  porPagina: Array<{ rota: string; acessos: number; visitantesUnicos: number }>;
+  porDispositivo: Array<{ dispositivo: string; acessos: number; visitantesUnicos: number }>;
+  acessosRecentes: Array<{
+    id: string;
+    createdAt: string;
+    rota: string;
+    origemCanal: string;
+    utmCampaign: string | null;
+    referrerHost: string | null;
+    dispositivo: string;
+    navegador: string | null;
+    pais: string | null;
+    cidade: string | null;
+  }>;
+}
+
+const LABELS_CANAL: Record<string, string> = {
+  instagram: 'Instagram',
+  whatsapp: 'WhatsApp',
+  google: 'Google',
+  facebook: 'Facebook',
+  linkedin: 'LinkedIn',
+  tiktok: 'TikTok',
+  youtube: 'YouTube',
+  email: 'E-mail',
+  referencia: 'Outro Site',
+  direto: 'Acesso Direto'
+};
+
+function formatarDiaCurto(isoDia: string): string {
+  const partes = isoDia.split('-');
+  if (partes.length === 3) return `${partes[2]}/${partes[1]}`;
+  return isoDia;
+}
+
+function formatarDataHoraBr(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return iso;
+  }
+}
+
 export const DashboardAdminPage: React.FC = () => {
   const [dados, setDados] = useState<AdminMetricas | null>(null);
+  const [auditoria, setAuditoria] = useState<AuditoriaAcessos | null>(null);
+  const [periodoDias, setPeriodoDias] = useState<number>(30);
+  const [carregandoAuditoria, setCarregandoAuditoria] = useState(false);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null);
 
@@ -55,15 +142,61 @@ export const DashboardAdminPage: React.FC = () => {
   const [novaSenhaAdmin, setNovaSenhaAdmin] = useState('');
   const [alterandoSenha, setAlterandoSenha] = useState(false);
 
+  // Gerador rápido de link rastreável UTM para campanhas de divulgação
+  const [utmOrigem, setUtmOrigem] = useState('instagram');
+  const [utmMeio, setUtmMeio] = useState('dm');
+  const [utmCampanha, setUtmCampanha] = useState('atibaia_psi');
+
+  const linkRastreavel = useMemo(() => {
+    const base = `https://${PUBLIC_DOMAIN}/`;
+    const params = new URLSearchParams();
+    if (utmOrigem.trim()) params.set('utm_source', utmOrigem.trim().toLowerCase());
+    if (utmMeio.trim()) params.set('utm_medium', utmMeio.trim().toLowerCase());
+    if (utmCampanha.trim()) {
+      params.set(
+        'utm_campaign',
+        utmCampanha
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, '_')
+      );
+    }
+    const qs = params.toString();
+    return qs ? `${base}?${qs}` : base;
+  }, [utmOrigem, utmMeio, utmCampanha]);
+
   const carregar = useCallback(() => {
     apiFetch<AdminMetricas>('/api/admin/metricas')
       .then((res) => setDados(res))
       .catch((err: any) => setErro(err?.message || 'Erro ao carregar governança SaaS.'));
   }, []);
 
+  const carregarAuditoria = useCallback((dias: number) => {
+    setCarregandoAuditoria(true);
+    apiFetch<{ sucesso: boolean; auditoria: AuditoriaAcessos }>(`/api/admin/auditoria-acessos?dias=${dias}`)
+      .then((res) => setAuditoria(res.auditoria))
+      .catch((err: any) => {
+        setAviso({ tipo: 'error', texto: err?.message || 'Erro ao carregar auditoria de acessos.' });
+      })
+      .finally(() => setCarregandoAuditoria(false));
+  }, []);
+
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  useEffect(() => {
+    carregarAuditoria(periodoDias);
+  }, [carregarAuditoria, periodoDias]);
+
+  const handleCopiarLinkUtm = async () => {
+    try {
+      await navigator.clipboard.writeText(linkRastreavel);
+      setAviso({ tipo: 'success', texto: `Link de divulgação copiado: ${linkRastreavel}` });
+    } catch {
+      setAviso({ tipo: 'error', texto: 'Não foi possível copiar automaticamente. Copie o link exibido no campo.' });
+    }
+  };
 
   const handleTestarEmail = async () => {
     setAviso(null);
@@ -102,6 +235,17 @@ export const DashboardAdminPage: React.FC = () => {
       setAlterandoSenha(false);
     }
   };
+
+  const maxAcessosDia = useMemo(() => {
+    if (!auditoria?.porDia?.length) return 1;
+    return Math.max(1, ...auditoria.porDia.map((d) => d.acessos));
+  }, [auditoria]);
+
+  const serieExibida = useMemo(() => {
+    if (!auditoria?.porDia?.length) return [];
+    // Mantém gráfico legível no mobile exibindo até os últimos 30 dias em barras
+    return auditoria.porDia.slice(-30);
+  }, [auditoria]);
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -163,6 +307,435 @@ export const DashboardAdminPage: React.FC = () => {
               </Card>
             </Grid>
           </Grid>
+
+          {/* AUDITORIA DE ACESSOS E EFICÁCIA DA DIVULGAÇÃO */}
+          <Card sx={{ mb: 3, border: '1px solid #CCFBF1' }}>
+            <CardContent>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                justifyContent="space-between"
+                alignItems={{ xs: 'flex-start', sm: 'center' }}
+                spacing={1.5}
+                sx={{ mb: 2 }}
+              >
+                <Box>
+                  <Typography variant="h6" fontWeight={800}>
+                    📊 Auditoria de Acessos & Divulgação
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Acompanhe quantas pessoas reais acessam a plataforma, de onde vêm (Instagram, WhatsApp, Google, UTMs) e a conversão em cadastros.
+                  </Typography>
+                </Box>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    value={periodoDias}
+                    onChange={(_e, val) => {
+                      if (val) setPeriodoDias(val);
+                    }}
+                  >
+                    <ToggleButton value={1}>Hoje</ToggleButton>
+                    <ToggleButton value={7}>7d</ToggleButton>
+                    <ToggleButton value={30}>30d</ToggleButton>
+                    <ToggleButton value={90}>90d</ToggleButton>
+                  </ToggleButtonGroup>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={carregandoAuditoria}
+                    onClick={() => carregarAuditoria(periodoDias)}
+                  >
+                    {carregandoAuditoria ? 'Atualizando...' : 'Atualizar'}
+                  </Button>
+                </Stack>
+              </Stack>
+
+              {carregandoAuditoria && <LinearProgress sx={{ mb: 2 }} />}
+
+              {auditoria && (
+                <>
+                  <Grid container spacing={2} sx={{ mb: 3 }}>
+                    <Grid item xs={6} md={3}>
+                      <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#F0FDFA', border: '1px solid #99F6E4' }}>
+                        <Typography variant="caption" color="text.secondary">
+                          Pessoas Únicas ({periodoDias === 1 ? 'Hoje' : `${periodoDias}d`})
+                        </Typography>
+                        <Typography variant="h4" fontWeight={800} color="primary.main">
+                          {auditoria.kpis.visitantesUnicosPeriodo}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Hoje: <strong>{auditoria.kpis.visitantesUnicosHoje}</strong> únicos
+                        </Typography>
+                      </Box>
+                    </Grid>
+                    <Grid item xs={6} md={3}>
+                      <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                        <Typography variant="caption" color="text.secondary">
+                          Acessos / Pageviews ({periodoDias === 1 ? 'Hoje' : `${periodoDias}d`})
+                        </Typography>
+                        <Typography variant="h4" fontWeight={800}>
+                          {auditoria.kpis.acessosPeriodo}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Hoje: <strong>{auditoria.kpis.acessosHoje}</strong> · Sessões: {auditoria.kpis.sessoesPeriodo}
+                        </Typography>
+                      </Box>
+                    </Grid>
+                    <Grid item xs={6} md={3}>
+                      <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                        <Typography variant="caption" color="text.secondary">
+                          Landing vs Agendas Públicas
+                        </Typography>
+                        <Typography variant="h5" fontWeight={800} sx={{ mt: 0.5 }}>
+                          {auditoria.kpis.acessosLandingPeriodo} / {auditoria.kpis.acessosAgendasPublicasPeriodo}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Landing únicos: <strong>{auditoria.kpis.visitantesUnicosLandingPeriodo}</strong>
+                        </Typography>
+                      </Box>
+                    </Grid>
+                    <Grid item xs={6} md={3}>
+                      <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#ECFDF5', border: '1px solid #A7F3D0' }}>
+                        <Typography variant="caption" color="text.secondary">
+                          Cadastros no Período
+                        </Typography>
+                        <Typography variant="h4" fontWeight={800} color="success.main">
+                          {auditoria.kpis.novosCadastrosPeriodo}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Conversão: <strong>{auditoria.kpis.taxaConversaoCadastroPct}%</strong> · Bots filtrados:{' '}
+                          {auditoria.kpis.botsFiltradosPeriodo}
+                        </Typography>
+                      </Box>
+                    </Grid>
+                  </Grid>
+
+                  {/* Gráfico Diário de Acessos */}
+                  <Box sx={{ mb: 3 }}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                      <Typography variant="subtitle2" fontWeight={700}>
+                        Evolução Diária de Acessos Humanos (últimos {serieExibida.length} dias)
+                      </Typography>
+                      <Stack direction="row" spacing={1.5}>
+                        <Typography variant="caption" color="primary.main">■ Visitantes Únicos</Typography>
+                        <Typography variant="caption" color="text.secondary">■ Total Acessos</Typography>
+                      </Stack>
+                    </Stack>
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'flex-end',
+                        gap: 0.6,
+                        height: 120,
+                        p: 1.5,
+                        borderRadius: 2,
+                        bgcolor: '#F8FAFC',
+                        border: '1px solid #E2E8F0',
+                        overflowX: 'auto'
+                      }}
+                    >
+                      {serieExibida.map((dia) => {
+                        const alturaTotal = Math.max(4, Math.round((dia.acessos / maxAcessosDia) * 86));
+                        const alturaUnicos = Math.max(
+                          dia.visitantesUnicos > 0 ? 4 : 0,
+                          Math.round((dia.visitantesUnicos / maxAcessosDia) * 86)
+                        );
+                        return (
+                          <Box
+                            key={dia.data}
+                            title={`${formatarDiaCurto(dia.data)}: ${dia.visitantesUnicos} visitantes únicos · ${dia.acessos} acessos`}
+                            sx={{
+                              flex: '1 0 18px',
+                              minWidth: 16,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              justifyContent: 'flex-end',
+                              height: '100%'
+                            }}
+                          >
+                            <Box
+                              sx={{
+                                width: '100%',
+                                maxWidth: 26,
+                                height: `${alturaTotal}px`,
+                                bgcolor: '#CBD5E1',
+                                borderRadius: '4px 4px 0 0',
+                                position: 'relative',
+                                display: 'flex',
+                                alignItems: 'flex-end'
+                              }}
+                            >
+                              <Box
+                                sx={{
+                                  width: '100%',
+                                  height: `${alturaUnicos}px`,
+                                  bgcolor: '#0F766E',
+                                  borderRadius: '4px 4px 0 0'
+                                }}
+                              />
+                            </Box>
+                            <Typography
+                              variant="caption"
+                              sx={{ fontSize: '0.62rem', color: 'text.secondary', mt: 0.5, whiteSpace: 'nowrap' }}
+                            >
+                              {formatarDiaCurto(dia.data)}
+                            </Typography>
+                          </Box>
+                        );
+                      })}
+                    </Box>
+                  </Box>
+
+                  {/* Canais de Origem + Dispositivos + Páginas Mais Acessadas */}
+                  <Grid container spacing={2} sx={{ mb: 3 }}>
+                    <Grid item xs={12} md={4}>
+                      <Box sx={{ p: 2, borderRadius: 2, border: '1px solid #E2E8F0', height: '100%' }}>
+                        <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                          Canais de Origem
+                        </Typography>
+                        {auditoria.porCanal.length === 0 ? (
+                          <Typography variant="body2" color="text.secondary">
+                            Nenhum acesso registrado neste período.
+                          </Typography>
+                        ) : (
+                          <Stack spacing={1}>
+                            {auditoria.porCanal.map((c) => {
+                              const pct =
+                                auditoria.kpis.visitantesUnicosPeriodo > 0
+                                  ? Math.min(100, Math.round((c.visitantesUnicos / auditoria.kpis.visitantesUnicosPeriodo) * 100))
+                                  : 0;
+                              return (
+                                <Box key={c.canal}>
+                                  <Stack direction="row" justifyContent="space-between">
+                                    <Typography variant="body2" fontWeight={600}>
+                                      {LABELS_CANAL[c.canal] || c.canal}
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary">
+                                      <strong>{c.visitantesUnicos}</strong> únicos ({c.acessos} acessos)
+                                    </Typography>
+                                  </Stack>
+                                  <LinearProgress variant="determinate" value={pct} sx={{ height: 6, borderRadius: 3, mt: 0.4 }} />
+                                </Box>
+                              );
+                            })}
+                          </Stack>
+                        )}
+                      </Box>
+                    </Grid>
+
+                    <Grid item xs={12} md={4}>
+                      <Box sx={{ p: 2, borderRadius: 2, border: '1px solid #E2E8F0', height: '100%' }}>
+                        <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                          Páginas Mais Acessadas
+                        </Typography>
+                        {auditoria.porPagina.length === 0 ? (
+                          <Typography variant="body2" color="text.secondary">
+                            Sem acessos no período.
+                          </Typography>
+                        ) : (
+                          <Stack spacing={0.8}>
+                            {auditoria.porPagina.slice(0, 8).map((p) => (
+                              <Stack key={p.rota} direction="row" justifyContent="space-between" alignItems="center">
+                                <Typography
+                                  variant="body2"
+                                  sx={{ fontFamily: 'monospace', fontSize: '0.8rem', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                                >
+                                  {p.rota}
+                                </Typography>
+                                <Chip size="small" label={`${p.visitantesUnicos} u · ${p.acessos} v`} />
+                              </Stack>
+                            ))}
+                          </Stack>
+                        )}
+                      </Box>
+                    </Grid>
+
+                    <Grid item xs={12} md={4}>
+                      <Box sx={{ p: 2, borderRadius: 2, border: '1px solid #E2E8F0', height: '100%' }}>
+                        <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                          Dispositivos
+                        </Typography>
+                        {auditoria.porDispositivo.length === 0 ? (
+                          <Typography variant="body2" color="text.secondary">
+                            Sem dados no período.
+                          </Typography>
+                        ) : (
+                          <Stack spacing={1}>
+                            {auditoria.porDispositivo.map((d) => (
+                              <Stack key={d.dispositivo} direction="row" justifyContent="space-between" alignItems="center">
+                                <Typography variant="body2" sx={{ textTransform: 'capitalize' }}>
+                                  {d.dispositivo === 'mobile' ? '📱 Mobile' : d.dispositivo === 'tablet' ? '📲 Tablet' : '💻 Desktop'}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  <strong>{d.visitantesUnicos}</strong> únicos ({d.acessos} acessos)
+                                </Typography>
+                              </Stack>
+                            ))}
+                          </Stack>
+                        )}
+                      </Box>
+                    </Grid>
+                  </Grid>
+
+                  {/* Campanhas UTM */}
+                  <Box sx={{ mb: 3 }}>
+                    <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                      🎯 Desempenho por Campanha de Divulgação (UTM)
+                    </Typography>
+                    {auditoria.porCampanha.length === 0 ? (
+                      <Alert severity="info">
+                        Nenhuma visita com parâmetros UTM neste período ainda. Use o gerador abaixo para criar links rastreáveis para Instagram DM, WhatsApp ou anúncios!
+                      </Alert>
+                    ) : (
+                      <TableContainer sx={{ border: '1px solid #E2E8F0', borderRadius: 2 }}>
+                        <Table size="small">
+                          <TableHead>
+                            <TableRow sx={{ bgcolor: '#F8FAFC' }}>
+                              <TableCell>Origem (`utm_source`)</TableCell>
+                              <TableCell>Meio (`utm_medium`)</TableCell>
+                              <TableCell>Campanha (`utm_campaign`)</TableCell>
+                              <TableCell align="right">Únicos</TableCell>
+                              <TableCell align="right">Acessos</TableCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {auditoria.porCampanha.map((camp, idx) => (
+                              <TableRow key={`${camp.utmSource}-${camp.utmMedium}-${camp.utmCampaign}-${idx}`}>
+                                <TableCell>{camp.utmSource}</TableCell>
+                                <TableCell>{camp.utmMedium}</TableCell>
+                                <TableCell><strong>{camp.utmCampaign}</strong></TableCell>
+                                <TableCell align="right">{camp.visitantesUnicos}</TableCell>
+                                <TableCell align="right">{camp.acessos}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </TableContainer>
+                    )}
+                  </Box>
+
+                  {/* Gerador de Links Rastreáveis */}
+                  <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#F8FAFC', border: '1px solid #E2E8F0', mb: 3 }}>
+                    <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                      🔗 Gerador Rápido de Link Rastreável para Divulgação
+                    </Typography>
+                    <Grid container spacing={1.5} alignItems="center">
+                      <Grid item xs={12} sm={3}>
+                        <TextField
+                          select
+                          size="small"
+                          label="Canal (utm_source)"
+                          fullWidth
+                          value={utmOrigem}
+                          onChange={(e) => setUtmOrigem(e.target.value)}
+                        >
+                          <MenuItem value="instagram">Instagram</MenuItem>
+                          <MenuItem value="whatsapp">WhatsApp</MenuItem>
+                          <MenuItem value="facebook">Facebook</MenuItem>
+                          <MenuItem value="google">Google</MenuItem>
+                          <MenuItem value="linkedin">LinkedIn</MenuItem>
+                          <MenuItem value="indicacao">Indicação</MenuItem>
+                        </TextField>
+                      </Grid>
+                      <Grid item xs={12} sm={3}>
+                        <TextField
+                          size="small"
+                          label="Meio (utm_medium)"
+                          placeholder="dm, bio, status, grupo"
+                          fullWidth
+                          value={utmMeio}
+                          onChange={(e) => setUtmMeio(e.target.value)}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={4}>
+                        <TextField
+                          size="small"
+                          label="Campanha / Cidade+Nicho"
+                          placeholder="atibaia_psi, campinas_nutri"
+                          fullWidth
+                          value={utmCampanha}
+                          onChange={(e) => setUtmCampanha(e.target.value)}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={2}>
+                        <Button variant="contained" fullWidth onClick={handleCopiarLinkUtm}>
+                          Copiar Link
+                        </Button>
+                      </Grid>
+                      <Grid item xs={12}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            display: 'block',
+                            p: 1,
+                            borderRadius: 1,
+                            bgcolor: '#FFFFFF',
+                            border: '1px dashed #94A3B8',
+                            fontFamily: 'monospace',
+                            wordBreak: 'break-all'
+                          }}
+                        >
+                          {linkRastreavel}
+                        </Typography>
+                      </Grid>
+                    </Grid>
+                  </Box>
+
+                  <Divider sx={{ mb: 2 }} />
+
+                  {/* Últimos Acessos Reais */}
+                  <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                    🕒 Últimos 20 Acessos Reais (Bots Excluídos)
+                  </Typography>
+                  {auditoria.acessosRecentes.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary">
+                      Aguardando primeiros acessos após a publicação da auditoria.
+                    </Typography>
+                  ) : (
+                    <TableContainer sx={{ border: '1px solid #E2E8F0', borderRadius: 2 }}>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow sx={{ bgcolor: '#F8FAFC' }}>
+                            <TableCell>Data/Hora (BR)</TableCell>
+                            <TableCell>Página</TableCell>
+                            <TableCell>Canal</TableCell>
+                            <TableCell>Campanha / Origem</TableCell>
+                            <TableCell>Dispositivo</TableCell>
+                            <TableCell>Local</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {auditoria.acessosRecentes.map((item) => (
+                            <TableRow key={item.id}>
+                              <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatarDataHoraBr(item.createdAt)}</TableCell>
+                              <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{item.rota}</TableCell>
+                              <TableCell>
+                                <Chip
+                                  size="small"
+                                  color={item.origemCanal === 'instagram' || item.origemCanal === 'whatsapp' ? 'primary' : 'default'}
+                                  label={LABELS_CANAL[item.origemCanal] || item.origemCanal}
+                                />
+                              </TableCell>
+                              <TableCell>{item.utmCampaign || item.referrerHost || '-'}</TableCell>
+                              <TableCell>
+                                {item.dispositivo}
+                                {item.navegador ? ` · ${item.navegador}` : ''}
+                              </TableCell>
+                              <TableCell>
+                                {[item.cidade, item.pais].filter(Boolean).join(', ') || '-'}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
 
           <Card sx={{ mb: 3 }}>
             <CardContent>

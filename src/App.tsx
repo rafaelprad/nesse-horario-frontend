@@ -1,10 +1,11 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { ThemeProvider, CssBaseline } from '@mui/material';
 import { theme } from './theme/theme';
 import { Navbar } from './components/Navbar';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PwaUpdateNotifier } from './components/PwaUpdateNotifier';
+import { registrarAcessoPagina } from './services/analyticsService';
 import { LandingPage } from './modules/landing/LandingPage';
 import { AutenticarPage } from './modules/autenticar/AutenticarPage';
 import { RedefinirSenhaPage } from './modules/autenticar/RedefinirSenhaPage';
@@ -17,6 +18,7 @@ import { DashboardAdminPage } from './modules/admin/DashboardAdminPage';
 
 const GlobalEventListener: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     const onPaywall = () => navigate('/assinatura?bloqueado=true');
@@ -29,6 +31,10 @@ const GlobalEventListener: React.FC = () => {
       window.removeEventListener('nh:session-expired', onExpired);
     };
   }, [navigate]);
+
+  useEffect(() => {
+    registrarAcessoPagina(location.pathname, location.search);
+  }, [location.pathname, location.search]);
 
   return null;
 };
