@@ -74,6 +74,7 @@ export class AutenticacaoService {
     categoria: string;
     whatsapp: string;
     turnstileToken?: string;
+    aceiteLgpd: boolean;
   }): Promise<UsuarioSessao> {
     const data = await apiFetch<{ sucesso: boolean; token: string; usuario: UsuarioSessao }>(
       '/api/autenticacao/cadastrar',

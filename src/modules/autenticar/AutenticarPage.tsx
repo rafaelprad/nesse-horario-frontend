@@ -13,9 +13,12 @@ import {
   ToggleButtonGroup,
   ToggleButton,
   Box,
-  CircularProgress
+  CircularProgress,
+  FormControlLabel,
+  Checkbox,
+  Link as MuiLink
 } from '@mui/material';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link as RouterLink } from 'react-router-dom';
 import { AutenticacaoService } from '../../services/AutenticacaoService';
 import { TurnstileWidget } from '../../components/TurnstileWidget';
 
@@ -44,6 +47,7 @@ export const AutenticarPage: React.FC = () => {
   const [whatsapp, setWhatsapp] = useState('');
   const [emailCadastro, setEmailCadastro] = useState('');
   const [senhaCadastro, setSenhaCadastro] = useState('');
+  const [aceiteLgpd, setAceiteLgpd] = useState<boolean>(false);
 
   // Recuperação
   const [emailRecuperacao, setEmailRecuperacao] = useState('');
@@ -74,6 +78,10 @@ export const AutenticarPage: React.FC = () => {
   const handleCadastro = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro('');
+    if (!aceiteLgpd) {
+      setErro('Para criar sua conta, marque que leu e concorda com os Termos de Uso e a Política de Privacidade (LGPD).');
+      return;
+    }
     setCarregando(true);
     try {
       await AutenticacaoService.cadastrar({
@@ -86,7 +94,8 @@ export const AutenticarPage: React.FC = () => {
         nomeNegocio: nomeNegocio || nome,
         categoria: categoria || 'Atendimento com Hora Marcada',
         whatsapp,
-        turnstileToken
+        turnstileToken,
+        aceiteLgpd: true
       });
       // Com avaliação gratuita de 7 dias ativa automaticamente, vai direto para a agenda
       navigate('/painel');
@@ -171,11 +180,33 @@ export const AutenticarPage: React.FC = () => {
                   onChange={(e) => setSenhaLogin(e.target.value)}
                 />
                 <TurnstileWidget onVerify={setTurnstileToken} resetKey={turnstileResetKey} />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={aceiteLgpd}
+                      onChange={(e) => setAceiteLgpd(e.target.checked)}
+                      color="primary"
+                    />
+                  }
+                  label={
+                    <Typography variant="caption" color="text.secondary">
+                      Li e concordo com os{' '}
+                      <MuiLink component={RouterLink} to="/termos" target="_blank" rel="noopener noreferrer" underline="hover">
+                        Termos de Uso
+                      </MuiLink>{' '}
+                      e a{' '}
+                      <MuiLink component={RouterLink} to="/privacidade" target="_blank" rel="noopener noreferrer" underline="hover">
+                        Política de Privacidade (LGPD)
+                      </MuiLink>
+                      .
+                    </Typography>
+                  }
+                />
                 <Button
                   type="submit"
                   variant="contained"
                   size="large"
-                  disabled={carregando}
+                  disabled={carregando || !aceiteLgpd}
                   startIcon={carregando ? <CircularProgress size={18} color="inherit" /> : undefined}
                 >
                   {carregando ? 'Entrando...' : 'Entrar na Minha Agenda'}
@@ -254,11 +285,33 @@ export const AutenticarPage: React.FC = () => {
                   onChange={(e) => setSenhaCadastro(e.target.value)}
                 />
                 <TurnstileWidget onVerify={setTurnstileToken} resetKey={turnstileResetKey} />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={aceiteLgpd}
+                      onChange={(e) => setAceiteLgpd(e.target.checked)}
+                      color="primary"
+                    />
+                  }
+                  label={
+                    <Typography variant="caption" color="text.secondary">
+                      Li e concordo com os{' '}
+                      <MuiLink component={RouterLink} to="/termos" target="_blank" rel="noopener noreferrer" underline="hover">
+                        Termos de Uso
+                      </MuiLink>{' '}
+                      e a{' '}
+                      <MuiLink component={RouterLink} to="/privacidade" target="_blank" rel="noopener noreferrer" underline="hover">
+                        Política de Privacidade (LGPD)
+                      </MuiLink>
+                      .
+                    </Typography>
+                  }
+                />
                 <Button
                   type="submit"
                   variant="contained"
                   size="large"
-                  disabled={carregando}
+                  disabled={carregando || !aceiteLgpd}
                   startIcon={carregando ? <CircularProgress size={18} color="inherit" /> : undefined}
                 >
                   {carregando ? 'Criando agenda...' : 'Criar Minha Agenda'}

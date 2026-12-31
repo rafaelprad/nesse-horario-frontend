@@ -217,6 +217,37 @@ export const LandingPage: React.FC = () => {
             </Button>
           </Stack>
         </Card>
+        {/* Rodapé Institucional + Conformidade LGPD */}
+        <Box
+          component="footer"
+          sx={{
+            mt: 6,
+            pt: 3,
+            borderTop: '1px solid #E2E8F0',
+            textAlign: 'center'
+          }}
+        >
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            justifyContent="center"
+            alignItems="center"
+            sx={{ mb: 1 }}
+          >
+            <Button size="small" color="inherit" onClick={() => navigate('/privacidade')}>
+              🔒 Política de Privacidade (LGPD)
+            </Button>
+            <Button size="small" color="inherit" onClick={() => navigate('/termos')}>
+              📄 Termos de Uso
+            </Button>
+            <Button size="small" color="inherit" onClick={() => navigate('/privacidade#canal-dpo')}>
+              📩 Canal Oficial DPO / LGPD
+            </Button>
+          </Stack>
+          <Typography variant="caption" color="text.secondary" display="block">
+            © {new Date().getFullYear()} Nesse Horário · Dados protegidos em conformidade com a LGPD (Lei nº 13.709/2018).
+          </Typography>
+        </Box>
       </Container>
     </Box>
   );

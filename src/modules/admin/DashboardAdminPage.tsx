@@ -114,6 +114,19 @@ interface ExclusoesIpState {
   }>;
 }
 
+interface ChamadoDpoItem {
+  id: string;
+  protocolo: string;
+  nomeSolicitante: string;
+  contatoRetorno: string;
+  tipoSolicitacao: string;
+  mensagem: string;
+  status: 'aberto' | 'em_analise' | 'atendido';
+  respostaAdmin: string | null;
+  atendidoEm: string | null;
+  createdAt: string;
+}
+
 const LABELS_CANAL: Record<string, string> = {
   instagram: 'Instagram',
   whatsapp: 'WhatsApp',
@@ -151,6 +164,7 @@ export const DashboardAdminPage: React.FC = () => {
   const [dados, setDados] = useState<AdminMetricas | null>(null);
   const [auditoria, setAuditoria] = useState<AuditoriaAcessos | null>(null);
   const [exclusoesIp, setExclusoesIp] = useState<ExclusoesIpState | null>(null);
+  const [chamadosDpo, setChamadosDpo] = useState<ChamadoDpoItem[]>([]);
   const [rotuloIp, setRotuloIp] = useState('Minha estrutura / casa');
   const [ipManual, setIpManual] = useState('');
   const [salvandoExclusaoIp, setSalvandoExclusaoIp] = useState(false);
@@ -222,10 +236,31 @@ export const DashboardAdminPage: React.FC = () => {
       .catch(() => undefined);
   }, []);
 
+  const carregarChamadosDpo = useCallback(() => {
+    apiFetch<{ sucesso: boolean; chamados: ChamadoDpoItem[] }>('/api/admin/lgpd-chamados')
+      .then((res) => setChamadosDpo(res.chamados || []))
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     carregar();
     carregarExclusoesIp();
-  }, [carregar, carregarExclusoesIp]);
+    carregarChamadosDpo();
+  }, [carregar, carregarExclusoesIp, carregarChamadosDpo]);
+
+  const handleAtualizarChamadoDpo = async (id: string, status: 'em_analise' | 'atendido') => {
+    setAviso(null);
+    try {
+      await apiFetch(`/api/admin/lgpd-chamados/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status })
+      });
+      setAviso({ tipo: 'success', texto: `Solicitação LGPD marcada como "${status}".` });
+      carregarChamadosDpo();
+    } catch (err: any) {
+      setAviso({ tipo: 'error', texto: err?.message || 'Erro ao atualizar solicitação LGPD.' });
+    }
+  };
 
   useEffect(() => {
     carregarAuditoria(periodoDias);
@@ -1039,6 +1074,83 @@ export const DashboardAdminPage: React.FC = () => {
               </Card>
             </Grid>
           </Grid>
+
+          <Card sx={{ mb: 3 }}>
+            <CardContent>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
+                <Box>
+                  <Typography variant="h6">📩 Solicitações LGPD — Canal Oficial DPO</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Pedidos enviados diretamente pelo formulário de /privacidade (sem depender de servidor de e-mail).
+                  </Typography>
+                </Box>
+                <Button size="small" variant="outlined" onClick={carregarChamadosDpo}>
+                  Atualizar
+                </Button>
+              </Stack>
+              {chamadosDpo.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  Nenhuma solicitação LGPD registrada até o momento.
+                </Typography>
+              ) : (
+                <Stack spacing={1.5}>
+                  {chamadosDpo.map((ch) => (
+                    <Box
+                      key={ch.id}
+                      sx={{ p: 1.5, borderRadius: 2, border: '1px solid #E2E8F0', bgcolor: '#F8FAFC' }}
+                    >
+                      <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        justifyContent="space-between"
+                        alignItems={{ sm: 'center' }}
+                        gap={1}
+                        mb={0.75}
+                      >
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                          <Chip size="small" label={ch.protocolo} color="primary" />
+                          <Chip
+                            size="small"
+                            label={ch.status}
+                            color={ch.status === 'atendido' ? 'success' : ch.status === 'em_analise' ? 'warning' : 'error'}
+                          />
+                          <Typography variant="subtitle2" fontWeight={700}>
+                            {ch.nomeSolicitante}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            ({ch.contatoRetorno} · {ch.tipoSolicitacao} · {formatarDataHoraBr(ch.createdAt)})
+                          </Typography>
+                        </Stack>
+                        {ch.status !== 'atendido' && (
+                          <Stack direction="row" spacing={1}>
+                            {ch.status === 'aberto' && (
+                              <Button
+                                size="small"
+                                variant="outlined"
+                                onClick={() => handleAtualizarChamadoDpo(ch.id, 'em_analise')}
+                              >
+                                Em análise
+                              </Button>
+                            )}
+                            <Button
+                              size="small"
+                              variant="contained"
+                              color="success"
+                              onClick={() => handleAtualizarChamadoDpo(ch.id, 'atendido')}
+                            >
+                              Marcar Atendido
+                            </Button>
+                          </Stack>
+                        )}
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary">
+                        {ch.mensagem}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              )}
+            </CardContent>
+          </Card>
 
           <Card>
             <CardContent>

@@ -310,6 +310,20 @@ export const AgendamentoPublicoPage: React.FC = () => {
 
               <TurnstileWidget onVerify={setTurnstileToken} resetKey={resetKey} />
 
+              <Typography variant="caption" color="text.secondary">
+                🔒 <strong>LGPD:</strong> seus dados (e de eventual responsável legal) serão usados exclusivamente por{' '}
+                <strong>{info?.agenda.nomeNegocio || 'este profissional'}</strong> para avisar sobre vagas na
+                lista de espera.{' '}
+                <Button
+                  size="small"
+                  sx={{ p: 0, minWidth: 'auto', textTransform: 'none', verticalAlign: 'baseline' }}
+                  onClick={() => navigate('/privacidade')}
+                >
+                  Política de Privacidade
+                </Button>
+                .
+              </Typography>
+
               <Button type="submit" variant="contained" size="large" disabled={enviando}>
                 {enviando ? 'Registrando...' : 'Entrar na Lista de Espera'}
               </Button>
@@ -486,6 +500,21 @@ export const AgendamentoPublicoPage: React.FC = () => {
               />
 
               <TurnstileWidget onVerify={setTurnstileToken} resetKey={resetKey} />
+
+              <Typography variant="caption" color="text.secondary">
+                🔒 <strong>LGPD:</strong> ao confirmar, você autoriza o uso dos dados informados (inclusive do
+                responsável legal, quando aplicável) exclusivamente por{' '}
+                <strong>{info?.agenda.nomeNegocio || 'este profissional'}</strong> para confirmar e lembrar seu
+                atendimento.{' '}
+                <Button
+                  size="small"
+                  sx={{ p: 0, minWidth: 'auto', textTransform: 'none', verticalAlign: 'baseline' }}
+                  onClick={() => navigate('/privacidade')}
+                >
+                  Política de Privacidade
+                </Button>
+                .
+              </Typography>
 
               <Button
                 type="submit"

@@ -4,6 +4,25 @@ const VISITOR_STORAGE_KEY = 'nh_audit_visitor_id';
 const SESSION_STORAGE_KEY = 'nh_audit_session_id';
 const UTM_SESSION_KEY = 'nh_audit_utm_session';
 const IGNORE_SELF_KEY = 'nh_audit_ignore_self';
+const LGPD_CONSENT_KEY = 'nh_lgpd_consent';
+
+export function obterPreferenciaConsentimentoLgpd(): 'all' | 'essential' | null {
+  try {
+    const v = localStorage.getItem(LGPD_CONSENT_KEY);
+    if (v === 'all' || v === 'essential') return v;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function definirPreferenciaConsentimentoLgpd(preferencia: 'all' | 'essential'): void {
+  try {
+    localStorage.setItem(LGPD_CONSENT_KEY, preferencia);
+  } catch {
+    // ignora storage bloqueado
+  }
+}
 
 export function obterVisitanteIdAtual(): string | null {
   try {
@@ -124,9 +143,10 @@ export function registrarAcessoPagina(pathname: string, search = '', tipoEvento 
   if (typeof window === 'undefined') return;
   const rotaLimpa = pathname || '/';
 
-  // Nunca contabiliza visitas do administrador no próprio painel interno ou de navegador marcado como interno
+  // Nunca contabiliza visitas do administrador no próprio painel interno, de navegador marcado como interno ou quando o usuário escolheu "Apenas Essenciais" na LGPD
   if (rotaLimpa.startsWith('/admin')) return;
   if (isNavegadorIgnoradoAuditoria()) return;
+  if (obterPreferenciaConsentimentoLgpd() === 'essential') return;
 
   const chaveDedup = `${tipoEvento}:${rotaLimpa}${search}`;
   const agora = Date.now();

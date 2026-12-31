@@ -68,6 +68,7 @@ import {
 import { RelatorioMensalView } from './RelatorioMensalView';
 import { ListaEsperaView } from './ListaEsperaView';
 import { IntegracaoCalendarioCard } from './IntegracaoCalendarioCard';
+import { PrivacidadeLgpdCard } from './PrivacidadeLgpdCard';
 import { HorariosFuncionamentoCard } from './HorariosFuncionamentoCard';
 
 const DIAS_SEMANA_OPTS = [
@@ -1615,6 +1616,10 @@ export const DashboardProprietarioPage: React.FC = () => {
               />
             </Grid>
           )}
+
+          <Grid item xs={12}>
+            <PrivacidadeLgpdCard onAviso={setAviso} />
+          </Grid>
 
           {config && (
             <Grid item xs={12}>

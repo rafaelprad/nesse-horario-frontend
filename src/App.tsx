@@ -5,6 +5,7 @@ import { theme } from './theme/theme';
 import { Navbar } from './components/Navbar';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PwaUpdateNotifier } from './components/PwaUpdateNotifier';
+import { LgpdConsentBanner } from './components/LgpdConsentBanner';
 import { registrarAcessoPagina } from './services/analyticsService';
 import { LandingPage } from './modules/landing/LandingPage';
 import { AutenticarPage } from './modules/autenticar/AutenticarPage';
@@ -15,6 +16,8 @@ import { DashboardProprietarioPage } from './modules/proprietario/DashboardPropr
 import { AgendamentoPublicoPage } from './modules/publico/AgendamentoPublicoPage';
 import { GerenciarReservaPublicaPage } from './modules/publico/GerenciarReservaPublicaPage';
 import { DashboardAdminPage } from './modules/admin/DashboardAdminPage';
+import { PoliticaPrivacidadePage } from './modules/legal/PoliticaPrivacidadePage';
+import { TermosUsoPage } from './modules/legal/TermosUsoPage';
 
 const GlobalEventListener: React.FC = () => {
   const navigate = useNavigate();
@@ -51,6 +54,8 @@ export const App: React.FC = () => {
           <Route path="/entrar" element={<AutenticarPage />} />
           <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
           <Route path="/assinatura" element={<AssinaturaPage />} />
+          <Route path="/privacidade" element={<PoliticaPrivacidadePage />} />
+          <Route path="/termos" element={<TermosUsoPage />} />
           <Route
             path="/assinatura/sucesso"
             element={
@@ -88,6 +93,7 @@ export const App: React.FC = () => {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <PwaUpdateNotifier />
+        <LgpdConsentBanner />
       </BrowserRouter>
     </ThemeProvider>
   );
