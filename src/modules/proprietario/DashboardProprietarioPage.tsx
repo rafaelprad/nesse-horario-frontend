@@ -801,23 +801,35 @@ export const DashboardProprietarioPage: React.FC = () => {
             />
           </Stack>
           {linkPublicoAgenda && (
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
-              <Typography variant="body2" color="text.secondary">
-                Link público de reservas: <strong>{linkPublicoAgenda}</strong>
-              </Typography>
-              <Tooltip title="Copiar link público">
-                <IconButton size="small" onClick={copiarLinkPublico}>
-                  <ContentCopyIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="Abrir página pública">
-                <IconButton
-                  size="small"
-                  onClick={() => window.open(linkPublicoAgenda, '_blank', 'noopener,noreferrer')}
-                >
-                  <OpenInNewIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
+              {config?.permitirAgendamentoPublico !== false ? (
+                <>
+                  <Chip size="small" color="success" variant="outlined" label="Agenda Pública Ativa" />
+                  <Typography variant="body2" color="text.secondary">
+                    Link público: <strong>{linkPublicoAgenda}</strong>
+                  </Typography>
+                  <Tooltip title="Copiar link público">
+                    <IconButton size="small" onClick={copiarLinkPublico}>
+                      <ContentCopyIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Abrir página pública">
+                    <IconButton
+                      size="small"
+                      onClick={() => window.open(linkPublicoAgenda, '_blank', 'noopener,noreferrer')}
+                    >
+                      <OpenInNewIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <Chip size="small" variant="outlined" label="🔒 Agenda Privada (link público desativado)" />
+                  <Button size="small" variant="text" onClick={() => setAba(5)}>
+                    Ativar nas Configurações
+                  </Button>
+                </>
+              )}
             </Stack>
           )}
         </Box>
@@ -1485,9 +1497,33 @@ export const DashboardProprietarioPage: React.FC = () => {
                       value={config.documento || ''}
                       onChange={(e) => setConfig({ ...config, documento: e.target.value })}
                     />
+                    <Box sx={{ p: 1.5, borderRadius: 2, border: '1px solid #E2E8F0', bgcolor: '#F8FAFC' }}>
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            checked={config.permitirAgendamentoPublico !== false}
+                            onChange={(e) =>
+                              setConfig({ ...config, permitirAgendamentoPublico: e.target.checked })
+                            }
+                            color="primary"
+                          />
+                        }
+                        label={
+                          <Typography variant="subtitle2" fontWeight={700}>
+                            Permitir agenda pública compartilhável (Opcional)
+                          </Typography>
+                        }
+                      />
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                        {config.permitirAgendamentoPublico !== false
+                          ? 'Ativada: quem tiver seu link público pode ver apenas os horários livres e registrar reservas sozinho enquanto você trabalha.'
+                          : 'Desativada (modo privado): o link público fica bloqueado para novos agendamentos e somente você registra horários no painel.'}
+                      </Typography>
+                    </Box>
                     <TextField
                       label="Endereço público da agenda (slug)"
                       fullWidth
+                      disabled={config.permitirAgendamentoPublico === false}
                       value={config.slugPublico}
                       onChange={(e) => setConfig({ ...config, slugPublico: e.target.value })}
                     />

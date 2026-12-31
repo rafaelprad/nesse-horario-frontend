@@ -100,17 +100,18 @@ export const LandingPage: React.FC = () => {
           <Grid container spacing={4} alignItems="center">
             <Grid item xs={12} md={7}>
               <Chip
-                label="Agenda Pública 24h · 7 Dias Grátis sem Cartão · Cartão ou PIX · PF & PJ"
+                label="7 Dias Grátis sem Cartão · Agenda Pública Opcional · Cartão ou PIX · PF & PJ"
                 sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff', mb: 2, fontWeight: 600 }}
               />
               <Typography variant="h3" sx={{ fontWeight: 900, mb: 2, lineHeight: 1.15 }}>
-                Enquanto você trabalha, sua agenda pública já registra novos horários para você.
+                Sua agenda profissional no controle — com agenda pública opcional 24h.
               </Typography>
               <Typography variant="h6" sx={{ opacity: 0.92, fontWeight: 400, mb: 4 }}>
-                Compartilhe seu link próprio no Instagram ou WhatsApp para o cliente agendar sozinho
-                nos horários livres — com controle de pacotes, retornos, lista de espera, Google
-                Agenda / Microsoft Teams e lembretes em 1 toque a partir de{' '}
-                <strong>R$ 19,90/mês</strong> (ou R$ 14,92/mês no anual).
+                Gerencie atendimentos, pacotes, retornos, lista de espera, Google Agenda / Microsoft
+                Teams e lembretes no WhatsApp — e, <strong>quando você quiser</strong>, ative sua
+                agenda pública compartilhável para que o cliente já registre o horário sozinho
+                enquanto você trabalha. A partir de <strong>R$ 19,90/mês</strong> (ou R$ 14,92/mês
+                no anual).
               </Typography>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <Button
@@ -174,43 +175,46 @@ export const LandingPage: React.FC = () => {
               <Grid item xs={12} md={7}>
                 <Chip
                   icon={<ShareIcon />}
-                  label="AGENDA PÚBLICA COMPARTILHÁVEL · 24H POR DIA"
+                  label="AGENDA PÚBLICA COMPARTILHÁVEL · 100% OPCIONAL"
                   color="primary"
                   variant="outlined"
                   sx={{ fontWeight: 700, mb: 2, bgcolor: '#FFFFFF' }}
                 />
                 <Typography variant="h4" sx={{ fontWeight: 800, mb: 1.5, lineHeight: 1.2 }}>
-                  Enquanto você atende, seus clientes já reservam o próprio horário
+                  Agenda privada ou compartilhada: você decide quando ativar
                 </Typography>
                 <Typography variant="body1" color="text.secondary" sx={{ mb: 2.5 }}>
-                  Chega de parar o atendimento ou perder horas no WhatsApp respondendo{' '}
-                  <strong>"quais horários você tem livres?"</strong>. Compartilhe o link da sua
-                  agenda pública na bio do Instagram, no WhatsApp ou no Google: o cliente escolhe o
-                  serviço e o horário disponível e já deixa tudo registrado automaticamente para
-                  você.
+                  Prefere manter a agenda fechada e marcar cada atendimento manualmente? Sem
+                  problema — você usa o Nesse Horário no modo privado. E,{' '}
+                  <strong>quando sentir segurança ou necessidade</strong>, pode ativar sua agenda
+                  pública em 1 clique e compartilhar o link no Instagram ou WhatsApp: enquanto você
+                  trabalha, o próprio cliente escolhe uma vaga livre e já deixa o horário registrado
+                  para você.
                 </Typography>
 
                 <Stack spacing={1.25} sx={{ mb: 3 }}>
                   <Stack direction="row" spacing={1.2} alignItems="flex-start">
                     <CheckCircleOutlineIcon color="primary" fontSize="small" sx={{ mt: 0.3 }} />
                     <Typography variant="body2" color="text.primary">
-                      <strong>Link exclusivo com a sua marca:</strong> pronto para colocar na bio do
-                      Instagram, mensagem de boas-vindas do WhatsApp e cartão digital.
+                      <strong>Você liga e desliga quando quiser:</strong> um botão simples nas
+                      configurações alterna entre <em>agenda 100% privada</em> e{' '}
+                      <em>link público compartilhável</em>.
                     </Typography>
                   </Stack>
                   <Stack direction="row" spacing={1.2} alignItems="flex-start">
                     <CheckCircleOutlineIcon color="primary" fontSize="small" sx={{ mt: 0.3 }} />
                     <Typography variant="body2" color="text.primary">
-                      <strong>Zero choque de horários:</strong> exibe apenas vagas realmente livres
-                      (respeitando sua duração, bloqueios e múltiplos profissionais) + Lista de
-                      Espera se o dia lotar.
+                      <strong>Privacidade total e zero choque de horários:</strong> o cliente vê
+                      apenas horários livres (nunca nomes ou dados de outros clientes), respeitando
+                      sua duração, bloqueios e profissionais — com Lista de Espera se o dia lotar.
                     </Typography>
                   </Stack>
                   <Stack direction="row" spacing={1.2} alignItems="flex-start">
                     <CheckCircleOutlineIcon color="primary" fontSize="small" sx={{ mt: 0.3 }} />
                     <Typography variant="body2" color="text.primary">
-                      <strong>Sem baixar aplicativo nem criar senha:</strong> o cliente agenda em
-                      poucos toques pelo celular, no modo presencial ou online.
+                      <strong>Praticidade sem baixar app:</strong> quando ativada, basta colocar o
+                      link na bio do Instagram ou no WhatsApp para o cliente agendar em segundos,
+                      no modo presencial ou online.
                     </Typography>
                   </Stack>
                 </Stack>
@@ -221,7 +225,7 @@ export const LandingPage: React.FC = () => {
                   color="primary"
                   onClick={() => navigate('/entrar?modo=cadastro')}
                 >
-                  Criar Minha Agenda Pública Grátis
+                  Testar 7 Dias Grátis (No Seu Ritmo)
                 </Button>
               </Grid>
 
@@ -260,7 +264,7 @@ export const LandingPage: React.FC = () => {
                     >
                       🔒 {PUBLIC_DOMAIN}/agendar/studio-movimento
                     </Typography>
-                    <Chip label="Online 24h" size="small" color="success" sx={{ fontWeight: 700 }} />
+                    <Chip label="Opcional · Liga/Desliga" size="small" color="success" sx={{ fontWeight: 700 }} />
                   </Box>
 
                   <CardContent sx={{ p: 2.5 }}>
@@ -353,8 +357,8 @@ export const LandingPage: React.FC = () => {
           </Typography>
           <Typography variant="body1" sx={{ opacity: 0.85, mb: 3, maxWidth: 640, mx: 'auto' }}>
             Cadastre seus serviços, valor padrão e horários Seg–Dom, sincronize com Google Agenda ou
-            Teams e compartilhe sua agenda pública hoje mesmo — para que seus clientes já agendem
-            sozinhos enquanto você trabalha.
+            Teams e escolha se prefere manter sua agenda privada ou compartilhar o link público para
+            seus clientes reservarem sozinhos enquanto você trabalha.
           </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="center">
             <Button
