@@ -19,6 +19,9 @@ import BoltIcon from '@mui/icons-material/Bolt';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import VideocamIcon from '@mui/icons-material/Videocam';
+import ShareIcon from '@mui/icons-material/Share';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import { useNavigate } from 'react-router-dom';
 import { PUBLIC_DOMAIN } from '../../config/apiConfig';
 
@@ -97,15 +100,16 @@ export const LandingPage: React.FC = () => {
           <Grid container spacing={4} alignItems="center">
             <Grid item xs={12} md={7}>
               <Chip
-                label="7 Dias Grátis sem Cartão · Cartão ou PIX · Google & Teams · PF & PJ"
+                label="Agenda Pública 24h · 7 Dias Grátis sem Cartão · Cartão ou PIX · PF & PJ"
                 sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff', mb: 2, fontWeight: 600 }}
               />
               <Typography variant="h3" sx={{ fontWeight: 900, mb: 2, lineHeight: 1.15 }}>
-                Sua agenda profissional, controle de pacotes e lembretes no WhatsApp.
+                Enquanto você trabalha, sua agenda pública já registra novos horários para você.
               </Typography>
               <Typography variant="h6" sx={{ opacity: 0.92, fontWeight: 400, mb: 4 }}>
-                Atendimentos de 15, 30 ou 60 min, pacotes, retornos, lista de espera, sincronização
-                com Google Agenda / Microsoft Teams e confirmação em 1 toque — a partir de{' '}
+                Compartilhe seu link próprio no Instagram ou WhatsApp para o cliente agendar sozinho
+                nos horários livres — com controle de pacotes, retornos, lista de espera, Google
+                Agenda / Microsoft Teams e lembretes em 1 toque a partir de{' '}
                 <strong>R$ 19,90/mês</strong> (ou R$ 14,92/mês no anual).
               </Typography>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -154,6 +158,159 @@ export const LandingPage: React.FC = () => {
         </Container>
       </Box>
 
+      {/* Destaque: Agenda Pública Compartilhável */}
+      <Container maxWidth="lg" sx={{ mt: 6 }}>
+        <Card
+          sx={{
+            borderRadius: 3,
+            border: '1px solid #99F6E4',
+            background: 'linear-gradient(135deg, #F0FDFA 0%, #FFFFFF 55%, #F0F9FF 100%)',
+            boxShadow: '0 10px 30px rgba(15, 118, 110, 0.08)',
+            overflow: 'hidden'
+          }}
+        >
+          <CardContent sx={{ p: { xs: 3, md: 5 } }}>
+            <Grid container spacing={4} alignItems="center">
+              <Grid item xs={12} md={7}>
+                <Chip
+                  icon={<ShareIcon />}
+                  label="AGENDA PÚBLICA COMPARTILHÁVEL · 24H POR DIA"
+                  color="primary"
+                  variant="outlined"
+                  sx={{ fontWeight: 700, mb: 2, bgcolor: '#FFFFFF' }}
+                />
+                <Typography variant="h4" sx={{ fontWeight: 800, mb: 1.5, lineHeight: 1.2 }}>
+                  Enquanto você atende, seus clientes já reservam o próprio horário
+                </Typography>
+                <Typography variant="body1" color="text.secondary" sx={{ mb: 2.5 }}>
+                  Chega de parar o atendimento ou perder horas no WhatsApp respondendo{' '}
+                  <strong>"quais horários você tem livres?"</strong>. Compartilhe o link da sua
+                  agenda pública na bio do Instagram, no WhatsApp ou no Google: o cliente escolhe o
+                  serviço e o horário disponível e já deixa tudo registrado automaticamente para
+                  você.
+                </Typography>
+
+                <Stack spacing={1.25} sx={{ mb: 3 }}>
+                  <Stack direction="row" spacing={1.2} alignItems="flex-start">
+                    <CheckCircleOutlineIcon color="primary" fontSize="small" sx={{ mt: 0.3 }} />
+                    <Typography variant="body2" color="text.primary">
+                      <strong>Link exclusivo com a sua marca:</strong> pronto para colocar na bio do
+                      Instagram, mensagem de boas-vindas do WhatsApp e cartão digital.
+                    </Typography>
+                  </Stack>
+                  <Stack direction="row" spacing={1.2} alignItems="flex-start">
+                    <CheckCircleOutlineIcon color="primary" fontSize="small" sx={{ mt: 0.3 }} />
+                    <Typography variant="body2" color="text.primary">
+                      <strong>Zero choque de horários:</strong> exibe apenas vagas realmente livres
+                      (respeitando sua duração, bloqueios e múltiplos profissionais) + Lista de
+                      Espera se o dia lotar.
+                    </Typography>
+                  </Stack>
+                  <Stack direction="row" spacing={1.2} alignItems="flex-start">
+                    <CheckCircleOutlineIcon color="primary" fontSize="small" sx={{ mt: 0.3 }} />
+                    <Typography variant="body2" color="text.primary">
+                      <strong>Sem baixar aplicativo nem criar senha:</strong> o cliente agenda em
+                      poucos toques pelo celular, no modo presencial ou online.
+                    </Typography>
+                  </Stack>
+                </Stack>
+
+                <Button
+                  variant="contained"
+                  size="large"
+                  color="primary"
+                  onClick={() => navigate('/entrar?modo=cadastro')}
+                >
+                  Criar Minha Agenda Pública Grátis
+                </Button>
+              </Grid>
+
+              <Grid item xs={12} md={5}>
+                <Card
+                  variant="outlined"
+                  sx={{
+                    bgcolor: '#FFFFFF',
+                    borderRadius: 2.5,
+                    borderColor: '#CBD5E1',
+                    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.08)'
+                  }}
+                >
+                  <Box
+                    sx={{
+                      bgcolor: '#F8FAFC',
+                      px: 2,
+                      py: 1.25,
+                      borderBottom: '1px solid #E2E8F0',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 1
+                    }}
+                  >
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        fontFamily: 'monospace',
+                        color: '#0F766E',
+                        fontWeight: 700,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      🔒 {PUBLIC_DOMAIN}/agendar/studio-movimento
+                    </Typography>
+                    <Chip label="Online 24h" size="small" color="success" sx={{ fontWeight: 700 }} />
+                  </Box>
+
+                  <CardContent sx={{ p: 2.5 }}>
+                    <Typography variant="subtitle1" fontWeight={800} gutterBottom>
+                      Studio Movimento — Escolha seu horário
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 2 }}>
+                      Serviço: <strong>Pilates Individual (50 min)</strong> · Presencial ou Online
+                    </Typography>
+
+                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2.5 }}>
+                      {['09:00', '10:00', '14:30', '16:00', '17:30'].map((hora) => {
+                        const selecionado = hora === '10:00';
+                        return (
+                          <Chip
+                            key={hora}
+                            icon={<AccessTimeIcon fontSize="small" />}
+                            label={selecionado ? `${hora} ✓` : hora}
+                            color={selecionado ? 'primary' : 'default'}
+                            variant={selecionado ? 'filled' : 'outlined'}
+                            sx={{ fontWeight: 700 }}
+                          />
+                        );
+                      })}
+                    </Stack>
+
+                    <Box
+                      sx={{
+                        bgcolor: '#ECFDF5',
+                        border: '1px solid #A7F3D0',
+                        borderRadius: 2,
+                        p: 1.5
+                      }}
+                    >
+                      <Typography variant="caption" sx={{ color: '#065F46', fontWeight: 700, display: 'block' }}>
+                        ⚡ Novo agendamento registrado automaticamente!
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: '#047857' }}>
+                        Marina reservou quinta às 10:00 enquanto você estava em atendimento — sua
+                        agenda já foi atualizada em tempo real.
+                      </Typography>
+                    </Box>
+                  </CardContent>
+                </Card>
+              </Grid>
+            </Grid>
+          </CardContent>
+        </Card>
+      </Container>
+
       {/* Benefícios */}
       <Container maxWidth="lg" sx={{ mt: 7 }}>
         <Typography variant="h4" textAlign="center" gutterBottom>
@@ -196,7 +353,8 @@ export const LandingPage: React.FC = () => {
           </Typography>
           <Typography variant="body1" sx={{ opacity: 0.85, mb: 3, maxWidth: 640, mx: 'auto' }}>
             Cadastre seus serviços, valor padrão e horários Seg–Dom, sincronize com Google Agenda ou
-            Teams e já compartilhe seu link próprio de agendamento hoje mesmo.
+            Teams e compartilhe sua agenda pública hoje mesmo — para que seus clientes já agendem
+            sozinhos enquanto você trabalha.
           </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="center">
             <Button
