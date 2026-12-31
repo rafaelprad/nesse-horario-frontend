@@ -21,9 +21,16 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TableRow
+  TableRow,
+  FormControlLabel,
+  Switch
 } from '@mui/material';
 import { apiFetch, PUBLIC_DOMAIN } from '../../config/apiConfig';
+import {
+  definirNavegadorIgnoradoAuditoria,
+  isNavegadorIgnoradoAuditoria,
+  obterVisitanteIdAtual
+} from '../../services/analyticsService';
 
 interface AdminMetricas {
   metricas: {
@@ -69,6 +76,7 @@ interface AuditoriaAcessos {
     novosCadastrosPeriodo: number;
     taxaConversaoCadastroPct: number;
     botsFiltradosPeriodo: number;
+    internosFiltradosPeriodo?: number;
   };
   porDia: Array<{ data: string; acessos: number; visitantesUnicos: number }>;
   porCanal: Array<{ canal: string; acessos: number; visitantesUnicos: number }>;
@@ -92,6 +100,17 @@ interface AuditoriaAcessos {
     navegador: string | null;
     pais: string | null;
     cidade: string | null;
+  }>;
+}
+
+interface ExclusoesIpState {
+  ipAtualMascarado: string | null;
+  ipAtualJaExcluido: boolean;
+  exclusoes: Array<{
+    id: string;
+    ipMascarado: string;
+    rotulo: string;
+    createdAt: string;
   }>;
 }
 
@@ -131,6 +150,11 @@ function formatarDataHoraBr(iso: string): string {
 export const DashboardAdminPage: React.FC = () => {
   const [dados, setDados] = useState<AdminMetricas | null>(null);
   const [auditoria, setAuditoria] = useState<AuditoriaAcessos | null>(null);
+  const [exclusoesIp, setExclusoesIp] = useState<ExclusoesIpState | null>(null);
+  const [rotuloIp, setRotuloIp] = useState('Minha estrutura / casa');
+  const [ipManual, setIpManual] = useState('');
+  const [salvandoExclusaoIp, setSalvandoExclusaoIp] = useState(false);
+  const [navegadorIgnorado, setNavegadorIgnorado] = useState<boolean>(() => isNavegadorIgnoradoAuditoria());
   const [periodoDias, setPeriodoDias] = useState<number>(30);
   const [carregandoAuditoria, setCarregandoAuditoria] = useState(false);
   const [erro, setErro] = useState('');
@@ -181,13 +205,89 @@ export const DashboardAdminPage: React.FC = () => {
       .finally(() => setCarregandoAuditoria(false));
   }, []);
 
+  const carregarExclusoesIp = useCallback(() => {
+    apiFetch<{
+      sucesso: boolean;
+      ipAtualMascarado: string | null;
+      ipAtualJaExcluido: boolean;
+      exclusoes: ExclusoesIpState['exclusoes'];
+    }>('/api/admin/auditoria-exclusoes')
+      .then((res) =>
+        setExclusoesIp({
+          ipAtualMascarado: res.ipAtualMascarado,
+          ipAtualJaExcluido: res.ipAtualJaExcluido,
+          exclusoes: res.exclusoes || []
+        })
+      )
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     carregar();
-  }, [carregar]);
+    carregarExclusoesIp();
+  }, [carregar, carregarExclusoesIp]);
 
   useEffect(() => {
     carregarAuditoria(periodoDias);
   }, [carregarAuditoria, periodoDias]);
+
+  const handleIgnorarMeuIp = async (usarIpManual = false) => {
+    setAviso(null);
+    setSalvandoExclusaoIp(true);
+    try {
+      const payload: Record<string, any> = {
+        rotulo: rotuloIp.trim() || 'Minha estrutura / escritório'
+      };
+      if (usarIpManual && ipManual.trim()) {
+        payload.ip = ipManual.trim();
+      } else {
+        const vid = obterVisitanteIdAtual();
+        if (vid) payload.visitanteId = vid;
+      }
+
+      const res = await apiFetch<{ sucesso: boolean; mensagem: string }>('/api/admin/auditoria-exclusoes/ip', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+
+      if (!usarIpManual) {
+        definirNavegadorIgnoradoAuditoria(true);
+        setNavegadorIgnorado(true);
+      } else {
+        setIpManual('');
+      }
+      setAviso({ tipo: 'success', texto: res.mensagem });
+      carregarExclusoesIp();
+      carregarAuditoria(periodoDias);
+    } catch (err: any) {
+      setAviso({ tipo: 'error', texto: err?.message || 'Erro ao adicionar exclusão de IP.' });
+    } finally {
+      setSalvandoExclusaoIp(false);
+    }
+  };
+
+  const handleRemoverExclusaoIp = async (id: string) => {
+    setAviso(null);
+    try {
+      await apiFetch(`/api/admin/auditoria-exclusoes/${id}`, { method: 'DELETE' });
+      setAviso({ tipo: 'success', texto: 'Regra de exclusão de IP removida.' });
+      carregarExclusoesIp();
+      carregarAuditoria(periodoDias);
+    } catch (err: any) {
+      setAviso({ tipo: 'error', texto: err?.message || 'Erro ao remover exclusão de IP.' });
+    }
+  };
+
+  const handleAlternarNavegadorIgnorado = (checked: boolean) => {
+    definirNavegadorIgnoradoAuditoria(checked);
+    setNavegadorIgnorado(checked);
+    setAviso({
+      tipo: 'success',
+      texto: checked
+        ? 'Este navegador agora está marcado como interno e não será contabilizado mesmo se o IP mudar.'
+        : 'Este navegador voltou a enviar eventos normais de acesso (se o IP não estiver na lista de exclusão).'
+    });
+  };
 
   const handleCopiarLinkUtm = async () => {
     try {
@@ -404,8 +504,8 @@ export const DashboardAdminPage: React.FC = () => {
                           {auditoria.kpis.novosCadastrosPeriodo}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          Conversão: <strong>{auditoria.kpis.taxaConversaoCadastroPct}%</strong> · Bots filtrados:{' '}
-                          {auditoria.kpis.botsFiltradosPeriodo}
+                          Conversão: <strong>{auditoria.kpis.taxaConversaoCadastroPct}%</strong> · Bots:{' '}
+                          {auditoria.kpis.botsFiltradosPeriodo} · Internos: {auditoria.kpis.internosFiltradosPeriodo || 0}
                         </Typography>
                       </Box>
                     </Grid>
@@ -613,6 +713,105 @@ export const DashboardAdminPage: React.FC = () => {
                           </TableBody>
                         </Table>
                       </TableContainer>
+                    )}
+                  </Box>
+
+                  {/* Filtro de Tráfego Interno (Excluir Meu IP / Estrutura) */}
+                  <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#FFFBEB', border: '1px solid #FDE68A', mb: 3 }}>
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      justifyContent="space-between"
+                      alignItems={{ xs: 'flex-start', sm: 'center' }}
+                      spacing={1}
+                      sx={{ mb: 1.5 }}
+                    >
+                      <Box>
+                        <Typography variant="subtitle2" fontWeight={700}>
+                          🛡️ Excluir Acessos da Minha Estrutura (IP + Navegador)
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Impede que seus próprios testes ou acessos da sua rede/Wi-Fi inflam os números de divulgação.
+                        </Typography>
+                      </Box>
+                      {exclusoesIp?.ipAtualMascarado && (
+                        <Chip
+                          size="small"
+                          color={exclusoesIp.ipAtualJaExcluido ? 'success' : 'warning'}
+                          label={
+                            exclusoesIp.ipAtualJaExcluido
+                              ? `IP atual (${exclusoesIp.ipAtualMascarado}) já excluído`
+                              : `IP atual: ${exclusoesIp.ipAtualMascarado} (contabilizado)`
+                          }
+                        />
+                      )}
+                    </Stack>
+
+                    <Grid container spacing={1.5} alignItems="center" sx={{ mb: 1.5 }}>
+                      <Grid item xs={12} sm={4}>
+                        <TextField
+                          size="small"
+                          label="Identificação (ex: Casa Wi-Fi, Escritório)"
+                          fullWidth
+                          value={rotuloIp}
+                          onChange={(e) => setRotuloIp(e.target.value)}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={4}>
+                        <Button
+                          variant="contained"
+                          color="warning"
+                          fullWidth
+                          disabled={salvandoExclusaoIp}
+                          onClick={() => handleIgnorarMeuIp(false)}
+                        >
+                          {salvandoExclusaoIp ? 'Salvando...' : '🚫 Ignorar meu IP atual + este navegador'}
+                        </Button>
+                      </Grid>
+                      <Grid item xs={12} sm={4}>
+                        <FormControlLabel
+                          control={
+                            <Switch
+                              size="small"
+                              checked={navegadorIgnorado}
+                              onChange={(e) => handleAlternarNavegadorIgnorado(e.target.checked)}
+                            />
+                          }
+                          label={<Typography variant="caption">Ignorar este navegador (mesmo se IP mudar)</Typography>}
+                        />
+                      </Grid>
+                    </Grid>
+
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+                      <TextField
+                        size="small"
+                        label="Ou informar outro IP manualmente (ex: 189.45.10.22)"
+                        fullWidth
+                        value={ipManual}
+                        onChange={(e) => setIpManual(e.target.value)}
+                      />
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={salvandoExclusaoIp || !ipManual.trim()}
+                        onClick={() => handleIgnorarMeuIp(true)}
+                        sx={{ flexShrink: 0 }}
+                      >
+                        Adicionar IP Manual
+                      </Button>
+                    </Stack>
+
+                    {exclusoesIp && exclusoesIp.exclusoes.length > 0 && (
+                      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                        {exclusoesIp.exclusoes.map((ex) => (
+                          <Chip
+                            key={ex.id}
+                            size="small"
+                            variant="outlined"
+                            label={`${ex.rotulo}: ${ex.ipMascarado}`}
+                            onDelete={() => handleRemoverExclusaoIp(ex.id)}
+                          />
+                        ))}
+                      </Stack>
                     )}
                   </Box>
 

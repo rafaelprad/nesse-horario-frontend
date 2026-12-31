@@ -3,6 +3,35 @@ import { buildApiUrl } from '../config/apiConfig';
 const VISITOR_STORAGE_KEY = 'nh_audit_visitor_id';
 const SESSION_STORAGE_KEY = 'nh_audit_session_id';
 const UTM_SESSION_KEY = 'nh_audit_utm_session';
+const IGNORE_SELF_KEY = 'nh_audit_ignore_self';
+
+export function obterVisitanteIdAtual(): string | null {
+  try {
+    return localStorage.getItem(VISITOR_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function isNavegadorIgnoradoAuditoria(): boolean {
+  try {
+    return localStorage.getItem(IGNORE_SELF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function definirNavegadorIgnoradoAuditoria(ignorar: boolean): void {
+  try {
+    if (ignorar) {
+      localStorage.setItem(IGNORE_SELF_KEY, '1');
+    } else {
+      localStorage.removeItem(IGNORE_SELF_KEY);
+    }
+  } catch {
+    // ignora storage bloqueado
+  }
+}
 
 interface UtmDados {
   utmSource?: string;
@@ -95,8 +124,9 @@ export function registrarAcessoPagina(pathname: string, search = '', tipoEvento 
   if (typeof window === 'undefined') return;
   const rotaLimpa = pathname || '/';
 
-  // Nunca contabiliza visitas do administrador no próprio painel interno
+  // Nunca contabiliza visitas do administrador no próprio painel interno ou de navegador marcado como interno
   if (rotaLimpa.startsWith('/admin')) return;
+  if (isNavegadorIgnoradoAuditoria()) return;
 
   const chaveDedup = `${tipoEvento}:${rotaLimpa}${search}`;
   const agora = Date.now();
