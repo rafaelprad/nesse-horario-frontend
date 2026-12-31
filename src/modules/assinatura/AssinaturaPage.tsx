@@ -15,7 +15,15 @@ import {
   ListItem,
   ListItemIcon,
   ListItemText,
-  Box
+  Box,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  RadioGroup,
+  FormControlLabel,
+  Radio
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CreditCardIcon from '@mui/icons-material/CreditCard';
@@ -117,9 +125,14 @@ export const AssinaturaPage: React.FC = () => {
   const [planos, setPlanos] = useState<PlanoSaaS[]>(PLANOS_FALLBACK);
   const [periodicidade, setPeriodicidade] = useState<'mensal' | 'anual'>('anual');
   const [erro, setErro] = useState('');
+  const [sucessoMsg, setSucessoMsg] = useState('');
   const [carregandoChave, setCarregandoChave] = useState<string | null>(null);
   const [ativandoTrial, setAtivandoTrial] = useState(false);
   const [abrindoPortal, setAbrindoPortal] = useState(false);
+  const [modalCancelar, setModalCancelar] = useState(false);
+  const [cancelarImediato, setCancelarImediato] = useState<'fim_periodo' | 'imediato'>('fim_periodo');
+  const [motivoCancelamento, setMotivoCancelamento] = useState('');
+  const [cancelando, setCancelando] = useState(false);
 
   useEffect(() => {
     AssinaturaService.listarPlanos()
@@ -154,9 +167,11 @@ export const AssinaturaPage: React.FC = () => {
     const chave = `${codigoPlano}:${metodoPagamento}`;
     setCarregandoChave(chave);
     try {
+      const periodicidadeEnvio: 'mensal' | 'anual' =
+        codigoPlano === 'teste_exclusivo_1_real' ? 'mensal' : periodicidade;
       const res = await AssinaturaService.iniciarCheckoutStripe({
         codigoPlano,
-        periodicidade,
+        periodicidade: periodicidadeEnvio,
         moeda: 'BRL',
         metodoPagamento
       });
@@ -178,6 +193,26 @@ export const AssinaturaPage: React.FC = () => {
       setErro(err?.message || 'Não foi possível abrir o Portal de Assinatura.');
     } finally {
       setAbrindoPortal(false);
+    }
+  };
+
+  const handleConfirmarCancelamento = async () => {
+    setErro('');
+    setSucessoMsg('');
+    setCancelando(true);
+    try {
+      const res = await AssinaturaService.cancelarMinhaAssinatura({
+        imediato: status?.emTrial ? true : cancelarImediato === 'imediato',
+        motivo: motivoCancelamento.trim() || undefined
+      });
+      setModalCancelar(false);
+      setMotivoCancelamento('');
+      setSucessoMsg(res.mensagem);
+      await recarregar();
+    } catch (err: any) {
+      setErro(err?.message || 'Não foi possível cancelar a assinatura.');
+    } finally {
+      setCancelando(false);
     }
   };
 
@@ -234,7 +269,7 @@ export const AssinaturaPage: React.FC = () => {
           severity={status.emTrial ? 'info' : 'success'}
           sx={{ mb: 3 }}
           action={
-            <Stack direction="row" spacing={1} flexWrap="wrap">
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
               {!status.emTrial && !status.isento && (
                 <Button
                   color="inherit"
@@ -244,6 +279,19 @@ export const AssinaturaPage: React.FC = () => {
                   onClick={handleAbrirPortalCliente}
                 >
                   {abrindoPortal ? 'Abrindo...' : '💳 Gerenciar Cartão / Faturas'}
+                </Button>
+              )}
+              {!status.isento && !status.assinatura?.cancelarAoFimPeriodo && (
+                <Button
+                  color="error"
+                  variant="outlined"
+                  size="small"
+                  onClick={() => {
+                    setCancelarImediato(status.emTrial ? 'imediato' : 'fim_periodo');
+                    setModalCancelar(true);
+                  }}
+                >
+                  Cancelar Assinatura
                 </Button>
               )}
               <Button color="inherit" size="small" onClick={() => navigate('/painel')}>
@@ -261,12 +309,27 @@ export const AssinaturaPage: React.FC = () => {
               </strong>
               . Você já pode usar sua agenda normalmente!
             </>
+          ) : status.assinatura?.cancelarAoFimPeriodo ? (
+            <>
+              <strong>Renovação automática cancelada.</strong> Nenhuma cobrança futura será realizada e você
+              mantém acesso completo ao plano <strong>{status.plano || 'Assinatura'}</strong> até{' '}
+              <strong>
+                {status.dataFim ? new Date(status.dataFim).toLocaleDateString('pt-BR') : 'o fim do período pago'}
+              </strong>
+              .
+            </>
           ) : (
             <>
               Sua conta está ativa! Plano atual: <strong>{status.plano || 'Assinatura Ativa'}</strong>
               {status.isento ? ' (Conta VIP Isenta)' : ''}.
             </>
           )}
+        </Alert>
+      )}
+
+      {sucessoMsg && (
+        <Alert severity="success" sx={{ mb: 3 }} onClose={() => setSucessoMsg('')}>
+          {sucessoMsg}
         </Alert>
       )}
 
@@ -286,11 +349,13 @@ export const AssinaturaPage: React.FC = () => {
 
       <Grid container spacing={3} justifyContent="center">
         {planos.map((plano) => {
+          const ehExclusivoTeste = plano.codigo === 'teste_exclusivo_1_real';
+          const periodoEfetivo = ehExclusivoTeste ? 'mensal' : periodicidade;
           const valorObj =
-            plano.valores.find((v) => v.periodicidade === periodicidade && v.moeda === 'BRL') ||
+            plano.valores.find((v) => v.periodicidade === periodoEfetivo && v.moeda === 'BRL') ||
             plano.valores[0];
           const valorNum = Number(valorObj?.valor || 0);
-          const mensalEquiv = periodicidade === 'anual' ? valorNum / 12 : valorNum;
+          const mensalEquiv = periodoEfetivo === 'anual' ? valorNum / 12 : valorNum;
 
           const limiteLabel =
             (plano.limiteProfissionais || 1) >= 999
@@ -299,25 +364,16 @@ export const AssinaturaPage: React.FC = () => {
               ? '1 Profissional / Agenda'
               : `Até ${plano.limiteProfissionais} Profissionais`;
 
-          const handleAbrirPortalCliente = async () => {
-    setErro('');
-    setAbrindoPortal(true);
-    try {
-      const portalUrl = await AssinaturaService.abrirPortalClienteStripe();
-      window.location.href = portalUrl;
-    } catch (err: any) {
-      setErro(err?.message || 'Não foi possível abrir o Portal de Assinatura.');
-    } finally {
-      setAbrindoPortal(false);
-    }
-  };
-
-  return (
+          return (
             <Grid item xs={12} sm={6} lg={3} key={plano.codigo}>
               <Card
                 sx={{
                   height: '100%',
-                  border: plano.destaque ? '2px solid #0F766E' : undefined,
+                  border: ehExclusivoTeste
+                    ? '2px solid #7C3AED'
+                    : plano.destaque
+                    ? '2px solid #0F766E'
+                    : undefined,
                   display: 'flex',
                   flexDirection: 'column'
                 }}
@@ -325,7 +381,11 @@ export const AssinaturaPage: React.FC = () => {
                 <CardContent sx={{ flexGrow: 1, p: 3 }}>
                   <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1} flexWrap="wrap" gap={0.5}>
                     <Chip size="small" color="secondary" variant="outlined" label={limiteLabel} />
-                    {plano.destaque && <Chip size="small" color="primary" label="Mais Escolhido" />}
+                    {ehExclusivoTeste ? (
+                      <Chip size="small" color="secondary" label="🎯 Exclusivo para sua conta" />
+                    ) : (
+                      plano.destaque && <Chip size="small" color="primary" label="Mais Escolhido" />
+                    )}
                   </Stack>
                   <Typography variant="h6" gutterBottom>{plano.nome}</Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
@@ -339,9 +399,14 @@ export const AssinaturaPage: React.FC = () => {
                         /mês
                       </Typography>
                     </Typography>
-                    {periodicidade === 'anual' && (
+                    {!ehExclusivoTeste && periodicidade === 'anual' && (
                       <Typography variant="caption" color="success.main" fontWeight={600}>
                         Cobrado anualmente (R$ {valorNum.toFixed(2).replace('.', ',')}/ano — economize 25%)
+                      </Typography>
+                    )}
+                    {ehExclusivoTeste && (
+                      <Typography variant="caption" color="secondary.main" fontWeight={700}>
+                        Condição especial de validação real · Cancele quando quiser em 1 clique
                       </Typography>
                     )}
                   </Box>
@@ -396,6 +461,86 @@ export const AssinaturaPage: React.FC = () => {
           );
         })}
       </Grid>
+
+      {/* MODAL TRANSPARENTE DE CANCELAMENTO PELO USUÁRIO */}
+      <Dialog open={modalCancelar} onClose={() => !cancelando && setModalCancelar(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Cancelar Assinatura</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              Você tem total autonomia para cancelar sua assinatura a qualquer momento, sem multas ou
+              burocracia. Seus dados permanecem preservados caso decida retornar no futuro.
+            </Typography>
+
+            {!status?.emTrial ? (
+              <RadioGroup
+                value={cancelarImediato}
+                onChange={(e) => setCancelarImediato(e.target.value as 'fim_periodo' | 'imediato')}
+              >
+                <FormControlLabel
+                  value="fim_periodo"
+                  control={<Radio />}
+                  label={
+                    <Box>
+                      <Typography variant="body2" fontWeight={700}>
+                        Cancelar renovação automática (Recomendado)
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Interrompe qualquer cobrança futura no Stripe imediatamente e mantém seu acesso
+                        ativo até o fim do período já pago (
+                        {status?.dataFim ? new Date(status.dataFim).toLocaleDateString('pt-BR') : 'fim da vigência'}
+                        ).
+                      </Typography>
+                    </Box>
+                  }
+                />
+                <FormControlLabel
+                  value="imediato"
+                  control={<Radio />}
+                  sx={{ mt: 1 }}
+                  label={
+                    <Box>
+                      <Typography variant="body2" fontWeight={700}>
+                        Encerrar imediatamente agora
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Cancela a assinatura no Stripe e encerra o acesso ao painel imediatamente.
+                      </Typography>
+                    </Box>
+                  }
+                />
+              </RadioGroup>
+            ) : (
+              <Alert severity="info">
+                Você está no período gratuito de 7 dias — nenhuma cobrança existe e o cancelamento
+                encerra o teste imediatamente.
+              </Alert>
+            )}
+
+            <TextField
+              label="Motivo do cancelamento (opcional — ajuda a melhorar o produto)"
+              fullWidth
+              multiline
+              rows={2}
+              value={motivoCancelamento}
+              onChange={(e) => setMotivoCancelamento(e.target.value)}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={cancelando} onClick={() => setModalCancelar(false)}>
+            Manter Minha Assinatura
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            disabled={cancelando}
+            onClick={handleConfirmarCancelamento}
+          >
+            {cancelando ? 'Cancelando...' : 'Confirmar Cancelamento'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 };

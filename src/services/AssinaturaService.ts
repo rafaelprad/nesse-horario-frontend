@@ -36,6 +36,9 @@ export interface StatusAssinatura {
     isTrial?: boolean;
     periodicidade: string;
     dataFim: string | null;
+    cancelarAoFimPeriodo?: boolean;
+    canceladaEm?: string | null;
+    stripeSubscriptionId?: string | null;
   } | null;
 }
 
@@ -43,8 +46,9 @@ const CACHE_KEY = 'nh_assinatura_cache';
 
 export class AssinaturaService {
   public static async listarPlanos(): Promise<PlanoSaaS[]> {
+    const temToken = Boolean(localStorage.getItem('nh_token'));
     const res = await apiFetch<{ sucesso: boolean; planos: PlanoSaaS[] }>('/api/assinatura/planos', {
-      skipAuth: true
+      skipAuth: !temToken
     });
     return res.planos || [];
   }
@@ -144,5 +148,20 @@ export class AssinaturaService {
       method: 'POST'
     });
     return res.portalUrl;
+  }
+
+  public static async cancelarMinhaAssinatura(payload: {
+    imediato?: boolean;
+    motivo?: string;
+  }): Promise<{ sucesso: boolean; imediato: boolean; mensagem: string }> {
+    const res = await apiFetch<{ sucesso: boolean; imediato: boolean; mensagem: string }>(
+      '/api/assinatura/cancelar',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }
+    );
+    localStorage.removeItem(CACHE_KEY);
+    return res;
   }
 }
